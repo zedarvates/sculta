@@ -146,6 +146,7 @@ impl ContactMesh<'_> {
 /// shared even when a timeline change makes the authored state diverge.
 #[derive(Debug, Clone, Default)]
 struct AnimationState {
+    rig: Vec<Arc<crate::rig::RigOp>>,
     timeline: crate::animation::SceneTimeline,
     actions: Vec<crate::animation::Action>,
     rig_source: Option<Arc<crate::gltf_passthrough::RigSource>>,
@@ -160,6 +161,7 @@ struct SceneSnapshot {
     group_frames: Arc<crate::import::GroupFrames>,
     instances: BTreeMap<String, Vec<SceneInstance>>,
     scalars: BTreeMap<String, f64>,
+    reactive_source: Option<Arc<str>>,
     consumed_operands: BTreeSet<String>,
     part_order: Vec<String>,
     op_counter: u32,
@@ -208,6 +210,7 @@ pub struct Scene {
     group_frames: Arc<crate::import::GroupFrames>,
     instances: BTreeMap<String, Vec<SceneInstance>>,
     scalars: BTreeMap<String, f64>,
+    reactive_source: Option<Arc<str>>,
     consumed_operands: BTreeSet<String>,
     /// Live part names in assignment order, newest last.
     part_order: Vec<String>,
@@ -261,6 +264,7 @@ impl Scene {
             group_frames: Arc::default(),
             instances: BTreeMap::new(),
             scalars: BTreeMap::new(),
+            reactive_source: None,
             consumed_operands: BTreeSet::new(),
             part_order: Vec::new(),
             history: Box::new(SceneHistory::default()),
@@ -308,6 +312,16 @@ impl Scene {
     #[inline]
     pub fn actions(&self) -> &[crate::animation::Action] {
         &self.animation.actions
+    }
+
+    pub fn rig_op(&mut self, op: crate::rig::RigOp) -> Result<(), String> {
+        op.validate()?;
+        if self.animation.rig_source.is_some() {
+            return Err("cannot author a rig on a passthrough GLB".into());
+        }
+        self.touch_animation();
+        Arc::make_mut(&mut self.animation).rig.push(Arc::new(op));
+        Ok(())
     }
 
     fn touch_animation(&mut self) {
@@ -504,6 +518,14 @@ impl Scene {
             fmt_slot("render", self.last_rendered_revision()),
             fmt_slot("export", self.last_exported_revision()),
         ))
+    }
+
+    pub fn reactive_source(&self) -> Option<Arc<str>> {
+        self.reactive_source.clone()
+    }
+
+    pub fn set_reactive_source(&mut self, source: Arc<str>) {
+        self.reactive_source = Some(source);
     }
 
     /// Persist a scalar variable on the scene (participates in transactional checkpoints, rollbacks, and undo).
@@ -1098,6 +1120,9 @@ impl Scene {
     ) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
         if let Some(src) = self.animation.rig_source.as_deref() {
+            if !self.animation.rig.is_empty() {
+                return Err(SceneError::OpFailed("cannot combine an authored rig and passthrough GLB".into()));
+            }
             return self.export_rig_passthrough(src, opts).map_err(SceneError::OpFailed);
         }
         // Each part is written relative to its pivot (its own, else the scene default) and its node
@@ -1132,7 +1157,7 @@ impl Scene {
         // the node origin off the pivot that was asked for, so a scene that uses pivots keeps one
         // mesh per part. Explicit `inst(...)` instances still share their prototype.
         let mut opts = opts;
-        if self.export_settings.pivot != crate::mesh::Pivot::Origin
+        if !self.animation.rig.is_empty() || self.export_settings.pivot != crate::mesh::Pivot::Origin
             || self
                 .parts
                 .values()
@@ -1179,7 +1204,11 @@ impl Scene {
                 .then_some(timeline),
         )
         .map_err(SceneError::OpFailed)?;
-        let bytes = if self.actions().is_empty() {
+        let bytes = if !self.animation.rig.is_empty() {
+            let ops: Vec<_> = self.animation.rig.iter().map(|op| op.as_ref().clone()).collect();
+            crate::rig::export(&bytes, &ops, self.actions(), timeline, opts.yup, self.unit)
+                .map_err(SceneError::OpFailed)?
+        } else if self.actions().is_empty() {
             bytes
         } else {
             crate::animation::inject_actions_into_glb(
@@ -1508,6 +1537,7 @@ impl Scene {
             group_frames: Arc::clone(&self.group_frames),
             instances: self.instances.clone(),
             scalars: self.scalars.clone(),
+            reactive_source: self.reactive_source.clone(),
             consumed_operands: self.consumed_operands.clone(),
             part_order: self.part_order.clone(),
             op_counter: self.op_counter,
@@ -1526,6 +1556,7 @@ impl Scene {
         self.group_frames = snap.group_frames;
         self.instances = snap.instances;
         self.scalars = snap.scalars;
+        self.reactive_source = snap.reactive_source;
         self.consumed_operands = snap.consumed_operands;
         self.part_order = snap.part_order;
         self.op_counter = snap.op_counter;
@@ -1571,6 +1602,7 @@ impl Scene {
         let settings_changed = self.unit != baseline.unit || self.export_settings != baseline.export_settings;
         let edits = self.revision - tx.pre_revision > popped as u64
             || settings_changed
+            || self.reactive_source != baseline.reactive_source
             || self.scalars != baseline.scalars;
 
         if self.revision > tx.pre_revision || settings_changed {

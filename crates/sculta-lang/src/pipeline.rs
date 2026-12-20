@@ -632,6 +632,8 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "action" => 2,
         "keyframe" => 5,
         "fcurve" => 4,
+        "armature" | "skin" | "shape_key" | "vertex_group" | "morph_curve" => 2,
+        "nla" | "ik" | "limit" => 3,
         "undo" => 0,
         "box" => 3,
         "cyl" | "cylinder" | "prism" => 4,
@@ -778,6 +780,8 @@ const CALL_NAMES: &[&str] = &[
     "action",
     "keyframe",
     "fcurve",
+    "armature", "skin", "shape_key", "vertex_group", "morph_curve",
+    "nla", "ik", "limit",
     "del",
     "remove",
     "group",
@@ -960,6 +964,14 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "units" | "unit" => &["name", "unit"],
         "scene" | "timeline" => &["fps", "frame_start", "frame_end", "start", "end", "frame_range"],
         "action" => &["name", "loop", "looped"],
+        "armature" => &["bones"],
+        "skin" => &["armature", "axis", "range"],
+        "shape_key" => &["delta", "axis", "deltas", "value"],
+        "vertex_group" => &["weights"],
+        "morph_curve" => &["keys"],
+        "nla" => &["keys", "loop", "layers"],
+        "ik" => &["plane", "tip", "keys", "bend", "chain", "pole"],
+        "limit" => &["axis", "min", "max"],
         "keyframe" => &[
             "action", "target", "path", "channel", "property", "frame", "time", "value",
             "interp", "interpolation",
@@ -2605,6 +2617,116 @@ impl<'a> Parser<'a> {
                         interp,
                     )
                     .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Bool(true));
+            }
+            "armature" | "skin" | "shape_key" | "vertex_group" | "morph_curve"
+            | "nla" | "ik" | "limit" => {
+                use sculta_core::motion::Motion;
+                use sculta_core::rig::{Bone, RigOp};
+                let arg = |i: usize| -> Result<String, String> {
+                    Ok(pos.get(i).ok_or_else(|| format!("{ctx}: missing argument"))?
+                        .as_str(&ctx)?.to_owned())
+                };
+                let values = |k: &str| match kw.get(k) {
+                    Some(Val::List(v)) => Ok(v.as_slice()),
+                    _ => Err(format!("{ctx}: expected list {k}")),
+                };
+                let nums = |vs: &[Val]| vs.iter().map(|x| x.as_num(&ctx)).collect::<Result<Vec<_>, _>>();
+                let point = |v: &Val| {
+                    let p = v.as_vec3(&ctx)?;
+                    Ok::<_, String>([p.x, p.y, p.z])
+                };
+                let axis = || kw.get("axis").ok_or_else(|| format!("{ctx}: missing axis"))?
+                    .as_str(&ctx).map(str::to_owned);
+                let part = arg(0)?;
+                let keys = || -> Result<Vec<Vec<f64>>, String> {
+                    values("keys")?.iter().map(|k| match k {
+                        Val::List(v) => nums(v),
+                        _ => Err(format!("{ctx}: expected key tuple")),
+                    }).collect()
+                };
+                let op = match name {
+                    "nla" if kw.contains_key("layers") => {
+                        if pos.len()!=1 {return Err(format!("{ctx}: choose layers or two actions"))}
+                        let layers=values("layers")?.iter().map(|x|x.as_str(&ctx).map(str::to_owned)).collect::<Result<Vec<_>,_>>()?;
+                        RigOp::Motion(Motion::Layers{output:part,layers,weights:keys()?,
+                            looped:kw.get("loop").map(|v|v.as_bool(&ctx)).transpose()?.unwrap_or(false)})
+                    }
+                    "ik" if kw.contains_key("chain") || kw.contains_key("pole") => {
+                        if pos.len()!=1 || kw.contains_key("plane") || kw.contains_key("bend") {
+                            return Err(format!("{ctx}: cannot combine planar and chain IK"))
+                        }
+                        let chain=values("chain")?.iter().map(|x|x.as_str(&ctx).map(str::to_owned)).collect::<Result<Vec<_>,_>>()?;
+                        let vector=|k:&str|point(kw.get(k).ok_or_else(||format!("{ctx}: expected {k}"))?);
+                        RigOp::Motion(Motion::Chain{clip:part,chain,tip:vector("tip")?,pole:vector("pole")?,targets:keys()?})
+                    }
+                    "nla" => RigOp::Motion(Motion::Blend {
+                        output: part, first: arg(1)?, second: arg(2)?, weights: keys()?,
+                        looped: kw.get("loop").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(false),
+                    }),
+                    "ik" => {
+                        let [x,y] = values("tip")? else { return Err(format!("{ctx}: expected tip=(u,v)")); };
+                        RigOp::Motion(Motion::Ik {
+                            clip: part, base: arg(1)?, child: arg(2)?,
+                            plane: kw.get("plane").map(|v| v.as_str(&ctx)).transpose()?.unwrap_or("xz").to_owned(),
+                            tip: [x.as_num(&ctx)?,y.as_num(&ctx)?],
+                            bend: get_num(3,"bend",Some(1.0))?, targets: keys()?,
+                        })
+                    }
+                    "limit" => RigOp::Motion(Motion::Limit {
+                        clip: part, target: arg(1)?, path: sculta_core::AnimPath::parse(&arg(2)?)?,
+                        axis: match axis()?.as_str() {
+                            "x" => 0, "y" => 1, "z" => 2, _ => return Err(format!("{ctx}: expected x, y or z")),
+                        },
+                        min: get_num(3,"min",None)?, max: get_num(4,"max",None)?,
+                    }),
+                    "armature" => {
+                        if pos.len() != 1 { return Err(format!("{ctx}: use bones=")); }
+                        let mut bones = Vec::new();
+                        for item in values("bones")? {
+                            let Val::List(row) = item else { return Err(format!("{ctx}: expected bone tuple")); };
+                            let (id, parent, head) = match row.as_slice() {
+                                [id, parent] => (id, parent, None),
+                                [id, parent, head] => (id, parent, Some(point(head)?)),
+                                _ => return Err(format!("{ctx}: expected (name,parent[,head])")),
+                            };
+                            bones.push(Bone { name: id.as_str(&ctx)?.to_owned(),
+                                parent: parent.as_str(&ctx)?.to_owned(), head });
+                        }
+                        RigOp::Armature(part, bones)
+                    }
+                    "vertex_group" => RigOp::Group(part, arg(1)?, nums(values("weights")?)?),
+                    "skin" => {
+                        let rig = match kw.get("armature") {
+                            Some(v) if pos.len() == 1 => v.as_str(&ctx)?.to_owned(),
+                            None => arg(1)?,
+                            _ => return Err(format!("{ctx}: redundant armature")),
+                        };
+                        let ramp = if kw.contains_key("axis") || kw.contains_key("range") {
+                            let [lo, hi] = values("range")? else { return Err(format!("{ctx}: expected range=(lo,hi)")); };
+                            Some((axis()?, lo.as_num(&ctx)?, hi.as_num(&ctx)?))
+                        } else { None };
+                        RigOp::Skin(part, rig, ramp)
+                    }
+                    "shape_key" => {
+                        let (deltas, ramp) = match (kw.get("delta"), kw.get("deltas")) {
+                            (Some(v), None) => (vec![point(v)?], Some(axis()?)),
+                            (None, Some(_)) if !kw.contains_key("axis") =>
+                                (values("deltas")?.iter().map(point).collect::<Result<Vec<_>, _>>()?, None),
+                            _ => return Err(format!("{ctx}: use delta with axis or deltas")),
+                        };
+                        RigOp::Shape(part, arg(1)?, deltas, ramp, get_num(2, "value", Some(0.0))?)
+                    }
+                    _ => {
+                        let mut rows = Vec::new();
+                        for key in values("keys")? {
+                            let Val::List(row) = key else { return Err(format!("{ctx}: expected key tuple")); };
+                            rows.push(nums(row)?);
+                        }
+                        RigOp::Curve(part, arg(1)?, rows)
+                    }
+                };
+                self.scene.rig_op(op).map_err(|e| format!("{ctx}: {e}"))?;
                 return Ok(Val::Bool(true));
             }
             "fcurve" => {
@@ -4612,8 +4734,15 @@ pub fn eval_pipe_typed(scene: &mut Scene, src: &str) -> Result<(), crate::LangEr
     crate::eval_script_typed(scene, crate::Dialect::Pipe, src).map(|_| ())
 }
 
+#[path = "reactive.rs"]
+mod reactive;
+
 pub(crate) fn eval_pipe_inner(scene: &mut Scene, src: &str) -> Result<(), crate::LangError> {
     let toks = tokenize(src).map_err(crate::LangError::Message)?;
+    reactive::dispatch(scene,src,toks)
+}
+
+fn run_tokens(scene:&mut Scene,toks:Vec<(Tok,usize)>)->Result<(),crate::LangError>{
     let mut vars = HashMap::new();
     for (k, &v) in scene.scalars() {
         vars.insert(k.clone(), Val::Num(v));

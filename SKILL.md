@@ -7,6 +7,14 @@ description: Create, modify, inspect, render, and export watertight 3D polyhedra
 
 Sculta is a lightweight pure-Rust headless 3D modeling engine (~1.7 MB native / ~0.8 MB WASM) built for AI agents. It evaluates a compact declarative pipe language (`Sculta-Pipe`) into strict, watertight polyhedral solid geometry in ~5–17 ms with zero GPU required.
 
+## Native GLB animation
+
+Use scene, armature, vertex_group, skin, shape_key, action, fcurve and morph_curve. Generate a crossfade or blend 2–16 actions with nla(...,layers=[...]), solve planar or spatial chains with ik(...,chain=[...],pole=...,tip=...,keys=...) and clamp a local axis with limit. Order matters at GLB export. Run sculta spec --topic animation. Bindings require scene export. See [syntax and limits](docs/reference/animation-and-rigging-language.md).
+
+## Reactive parameters
+
+Start with `reactive(height=1.8)` and the complete ordered recipe in a fresh session. Send `update(height=2.4)` or `graph()` in separate calls to the same MCP session. Reset before changing the recipe. See [the executable examples](examples/compact-benchmarks/README.md).
+
 ## Cross-engine goal planner
 
 For a standalone CAD operation, use Sculta directly or define a Sculta product. For cross-engine work, request named outputs through `achieve`; a render can consume the Sculta mesh directly. [Goal planner guide](https://github.com/wrong-nebula/sculta/blob/main/examples/goal-planner/README.md)

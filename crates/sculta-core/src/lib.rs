@@ -12,6 +12,9 @@
 
 pub mod analytic;
 pub mod animation;
+pub mod rig;
+pub mod motion;
+mod spatial_ik;
 pub mod boolean;
 #[doc(hidden)]
 pub mod bvh4;

@@ -130,6 +130,9 @@ pub fn eval_script_with_unit_typed(
             .map_err(|e| LangError::from_scene("eval", e))?;
         sc.take_notes();
         sc.take_warnings();
+        if sc.reactive_source().is_some() && matches!(dialect,Dialect::Compact) {
+            return Err(LangError::Message("reset before switching a reactive scene to compact".into()));
+        }
         let (_, events) = sculta_core::boolean::with_tool_nudge_report(|| match dialect {
             Dialect::Pipe => pipeline::eval_pipe_inner(sc, src),
             Dialect::Compact => compact::eval_compact_inner(sc, src).map_err(|e| {
@@ -194,7 +197,15 @@ pub const SPEC_ANIMATION: &str = r#"Sculta-Pipe // Blender-inspired animation (v
 - keyframe(action, target, "location"|"rotation_euler"|"scale", frame, value=(x,y,z), interp="constant"|"linear"|"bezier") — target is an exported part/node name; rotation_euler is XYZ degrees; default interp is bezier.
 - fcurve(action, target, path, keys=[(frame,x,y,z),...], interp=) — bulk F-curve (keys may also be (frame,(x,y,z))).
 - Export with --scene or scene=true. Outgoing segments determine interpolation. Constant uses STEP. Linear uses LINEAR with extra samples for large Euler turns. Bezier/mixed curves use LINEAR at key times and sampled frames. Times start at (frame - min(frame_start, earliest key))/fps.
-- Locked: authored actions combined with a rigged GLB passthrough source return a clear error. Shape keys, armature/bone/pose_bone, vertex_group/skin, NLA and constraints are planned (docs/reference/animation-and-rigging-language.md).
+- armature("Rig",bones=[("Base","",(0,0,0)),("Tip","Base",(0,0,1))]) creates named joints. Omit head positions to bind existing groups. Animate joints by name.
+- vertex_group("part","Base",weights=[...]) per exported vertex then skin("part","Rig"), up to four influences. Or skin("part","Rig",axis="z",range=(0,1)) for a smooth two-bone transition.
+- shape_key("part","Bend",axis="z",delta=(0.2,0,0),value=0) or deltas=[(dx,dy,dz),...]. morph_curve("Idle","part",keys=[(1,0),(24,1)]) uses one weight per declared shape after each frame.
+- nla("Bank",layers=["A","B","C"],keys=[(0,1,0,0),(24,0,0.6,0.4)],loop=true) blends 2..16 matching layers. Interpolate then normalize influences at each frame.
+- ik("Bank",chain=["Shoulder","Elbow","Wrist"],tip=(0.4,0,0),pole=(0,0,1),keys=[(0,1,0,0),(24,1,0.2,0.3)]) solves 2..64 consecutive bones in 3D. Targets and pole relative to chain root in parent axes. Start at frame_start.
+- nla("Mix","A","B",keys=[(0,0),(24,1)],loop=false) bakes matched transform and morph tracks over normalized clip time. Keys give frame and influence of B.
+- ik("Mix","Base","Tip",plane="xz",tip=(1,0),bend=-1,keys=[(0,2,0),(24,1,1)]) solves two adjacent bones. Planes xy/xz/yz, targets relative to base in parent axes, bend +/-1.
+- limit("Mix","Tip","rotation_euler",axis="y",min=-45,max=45) constrains a location, rotation_euler or scale track. Motion operations bake in declaration order.
+- Rig authoring and imported rig passthrough cannot be combined. See docs/reference/animation-and-rigging-language.md.
 The complete language scope is available with sculta spec --all (or inspect topic "all")."#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.
@@ -263,6 +274,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
         "scene" => Ok(
             "Sculta-Pipe // Multi-Object Scene Graph, Hierarchy & Instancing:\n\
              - `part = expr | group(\"pavilion/drum\")` or `group(\"pavilion/drum\", [\"a\", \"b\"])` — build nested glTF parents. Both forms accept pivot=\"origin\" (default), \"base\", \"center\" or (x,y,z) in world units. Bounds include all descendants.\n\
+             - reactive(height=2,span=10) first in an empty scene records ordered assignments, macros, named instances and clearance queries. Later eval: update(height=3) regenerates dependents. graph() lists edges. Numeric literals only. Reset to edit the recipe.\n\
              - `inst(proto, at=[(x,y,z),...], rot=[(rx,ry,rz),...], scale=..., group=\"pavilion/grille\", name=\"bar\")` — spawn lightweight instances sharing 1 `Arc<PolyMesh>` prototype (O(1) RAM, 1-line observe summary, shared glTF mesh).\n\
              - `part | decal_anchor(\"label\", size=(w,h[,d]), at=(x,y,z), normal=(0,0,1), up=(0,1,0), mode=\"foil_sticker\")` — attach an OBB decal projection frame (auto-transforms with part & exports in glTF `extras` / `asset.extras.sculta_decals`).\n\
              - For three instances, use `scale=[(sx,sy,sz)]` for a shared scale or `scale=[(s,s,s), ...]` for individual sizes. A flat triple of unequal numbers is ambiguous.\n\

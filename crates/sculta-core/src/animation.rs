@@ -129,7 +129,7 @@ pub struct Action {
     pub curves: Vec<FCurve>,
 }
 
-fn eval_curve(keys: &[Keyframe], frame: f64) -> [f64; 3] {
+pub(crate) fn eval_curve(keys: &[Keyframe], frame: f64) -> [f64; 3] {
     if keys.is_empty() {
         return [0.0, 0.0, 0.0];
     }

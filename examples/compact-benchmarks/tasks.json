@@ -1,0 +1,267 @@
+{
+  "Astror": {
+    "direct": {
+      "dev": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Cinq cibles IK de l’aile droite, relatives à l’épaule, en cm aux images 0,12,24,36,48. Triplets XYZ (166,0,11),(146,29,69),(154,38,7),(151,-25,-46),(166,0,11). Convertis en mètres. Rends un objet de clés R et L. Pour chacune, un tableau de cinq lignes [frame,x,y,z]. À gauche inverse X et Y et conserve Z.",
+        "answer": {
+          "R": [
+            [
+              0,
+              1.66,
+              0,
+              0.11
+            ],
+            [
+              12,
+              1.46,
+              0.29,
+              0.69
+            ],
+            [
+              24,
+              1.54,
+              0.38,
+              0.07
+            ],
+            [
+              36,
+              1.51,
+              -0.25,
+              -0.46
+            ],
+            [
+              48,
+              1.66,
+              0,
+              0.11
+            ]
+          ],
+          "L": [
+            [
+              0,
+              -1.66,
+              0,
+              0.11
+            ],
+            [
+              12,
+              -1.46,
+              -0.29,
+              0.69
+            ],
+            [
+              24,
+              -1.54,
+              -0.38,
+              0.07
+            ],
+            [
+              36,
+              -1.51,
+              0.25,
+              -0.46
+            ],
+            [
+              48,
+              -1.66,
+              0,
+              0.11
+            ]
+          ]
+        }
+      },
+      "architecture": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Définis le décalage d’extrémité depuis le poignet droit en mètres pour (62,0,0) cm et le vecteur pôle (0,-2,10) divisé par 10. Rends un objet de clés R et L, chacune contenant un objet avec tip et pole, deux triplets numériques. À gauche inverse X et Y des deux vecteurs et conserve Z.",
+        "answer": {
+          "R": {
+            "tip": [
+              0.62,
+              0,
+              0
+            ],
+            "pole": [
+              0,
+              -0.2,
+              1
+            ]
+          },
+          "L": {
+            "tip": [
+              -0.62,
+              0,
+              0
+            ],
+            "pole": [
+              0,
+              0.2,
+              1
+            ]
+          }
+        }
+      },
+      "rd": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Influences NLA de Hover, Flight, Strike aux images 0,12,24,36,48. Flight en pourcentages 20,55,40,65,20. Strike 0,15,45,10,0. Hover complète à 100. Convertis en fractions. Rends les cinq lignes [frame,Hover,Flight,Strike] en tableau.",
+        "answer": [
+          [
+            0,
+            0.8,
+            0.2,
+            0
+          ],
+          [
+            12,
+            0.3,
+            0.55,
+            0.15
+          ],
+          [
+            24,
+            0.15,
+            0.4,
+            0.45
+          ],
+          [
+            36,
+            0.25,
+            0.65,
+            0.1
+          ],
+          [
+            48,
+            0.8,
+            0.2,
+            0
+          ]
+        ]
+      }
+    },
+    "hub": {
+      "dev": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Cinq cibles IK de l’aile droite, relatives à l’épaule, en cm aux images 0,12,24,36,48. Triplets XYZ (166,0,11),(146,29,69),(154,38,7),(151,-25,-46),(166,0,11). Convertis en mètres. Rends les cinq triplets droits [x,y,z] en tableau. Le hub insère les temps et le miroir XY.",
+        "answer": [
+          [
+            1.66,
+            0,
+            0.11
+          ],
+          [
+            1.46,
+            0.29,
+            0.69
+          ],
+          [
+            1.54,
+            0.38,
+            0.07
+          ],
+          [
+            1.51,
+            -0.25,
+            -0.46
+          ],
+          [
+            1.66,
+            0,
+            0.11
+          ]
+        ]
+      },
+      "architecture": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Définis le décalage d’extrémité depuis le poignet droit en mètres pour (62,0,0) cm et le vecteur pôle (0,-2,10) divisé par 10. Rends un tableau de deux triplets [tip,pole] pour le côté droit. Le hub insère le miroir XY.",
+        "answer": [
+          [
+            0.62,
+            0,
+            0
+          ],
+          [
+            0,
+            -0.2,
+            1
+          ]
+        ]
+      },
+      "rd": {
+        "prompt": "Astror, chouette mécanique animée Sculta, clip Bank de 48 images à 24 ips, axes X droite Y profondeur Z haut. Travaille uniquement sur ta contribution numérique, sans outil, écriture ni délégation. Retourne uniquement du JSON strict compact, sans Markdown. Influences NLA de Hover, Flight, Strike aux images 0,12,24,36,48. Flight en pourcentages 20,55,40,65,20. Strike 0,15,45,10,0. Hover complète à 100. Convertis en fractions. Rends les cinq lignes [Flight,Strike] en tableau. Le hub calcule le complément et les temps.",
+        "answer": [
+          [
+            0.2,
+            0
+          ],
+          [
+            0.55,
+            0.15
+          ],
+          [
+            0.4,
+            0.45
+          ],
+          [
+            0.65,
+            0.1
+          ],
+          [
+            0.2,
+            0
+          ]
+        ]
+      }
+    }
+  },
+  "Bridge": {
+    "direct": {
+      "dev": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Portée 1000 cm, altitude aux appuis 160 cm, épaisseur 25 cm. Convertis en mètres. Rends un objet de clés span,landing,thick dans cet ordre.",
+        "answer": {
+          "span": 10,
+          "landing": 1.6,
+          "thick": 0.25
+        }
+      },
+      "architecture": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Garde minimale 250 mm, surépaisseur 3 mm, espacement horizontal maximal 850 mm. Convertis en mètres. Rends un objet de clés margin,allowance,spacing dans cet ordre.",
+        "answer": {
+          "margin": 0.25,
+          "allowance": 0.003,
+          "spacing": 0.85
+        }
+      },
+      "rd": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Hauteurs de mât successives 180,240,360,240 cm. Convertis en mètres. Rends un objet de clés low,medium,high,back dans cet ordre.",
+        "answer": {
+          "low": 1.8,
+          "medium": 2.4,
+          "high": 3.6,
+          "back": 2.4
+        }
+      }
+    },
+    "hub": {
+      "dev": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Portée 1000 cm, altitude aux appuis 160 cm, épaisseur 25 cm. Convertis en mètres. Rends uniquement un tableau de nombres dans cet ordre.",
+        "answer": [
+          10,
+          1.6,
+          0.25
+        ]
+      },
+      "architecture": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Garde minimale 250 mm, surépaisseur 3 mm, espacement horizontal maximal 850 mm. Convertis en mètres. Rends uniquement un tableau de nombres dans cet ordre.",
+        "answer": [
+          0.25,
+          0.003,
+          0.85
+        ]
+      },
+      "rd": {
+        "prompt": "Pont adaptatif Sculta. Conversion numérique uniquement, aucun outil, aucune écriture ni délégation. Retourne uniquement du JSON compact strict. Hauteurs de mât successives 180,240,360,240 cm. Convertis en mètres. Rends uniquement un tableau de nombres dans cet ordre.",
+        "answer": [
+          1.8,
+          2.4,
+          3.6,
+          2.4
+        ]
+      }
+    }
+  }
+}

@@ -33,6 +33,25 @@ The GBNF grammar for constrained decoding is available with sculta spec --gbnf (
 - Limits: 4096 statements per eval (1024 on sculta-server), parse depth 128, 512 placements per primitive/at list, 512 placed tools per boolean batch.
 - Transactional evaluation: any error or strict manifold failure rolls back geometry, scalar variables, units, timeline/actions and history.
 
+### Reactive recipes
+
+Start a fresh Sculta-Pipe session. Evaluate this complete recipe once.
+
+~~~text
+reactive(height=1.8, width=2)
+top=height+0.25
+base=box(width,1,0.2)
+column=cyl(0.1,height,z0=0)
+roof=box(width,1,0.1,z0=top)
+clearance(column,roof)
+~~~
+
+In subsequent eval calls on the same scene use one statement per call. Try update(height=2.4), graph(), then update(height=3.6,width=3). Export with scene=true. A separate CLI process starts a fresh scene. Use MCP or the native Scene API for incremental evaluation.
+
+The header takes finite numeric literals. Every output name must be unique. Place dependencies before consumers. Ordered assignments, def macros, named inst calls and clearance or section queries are supported. Use identifiers as references and literal instance names. Use distinct names for local variables and parameters. The scanner follows identifiers conservatively, so shadowed names can cause extra work or a forward-reference error. Avoid state-changing commands, imports and animation declarations in recipes.
+
+The scene retains source and current scalar values. Each edit rebuilds the dependency graph from tokens, evaluates affected nodes once and rematerializes their local helpers. Clean scene meshes retain their storage. Instance sets are replaced by name. The recomputed note counts selected public statements and queries, excluding local helpers and definitions. Unchanged parameter values trigger no geometry work. A failed edit rolls back the transaction. Use tx for undo and checkpoints, reset before changing the recipe. Regular scripts retain their existing semantics. See [the bridge](../../examples/compact-benchmarks/bridge.sculta).
+
 ## 3. Primitives and inputs [implemented]
 
 Common placement arguments on primitives: at=(x,y,z) or at=[(x,y,z), ...], z0=Z, rot=(rx, ry, rz) in degrees, center=; cylinders accept axis=x|y|z and segs.
@@ -163,14 +182,6 @@ Loaded on demand with sculta spec --topic <name>, GET /spec?topic=<name>, inspec
 - MCP server tools: eval, inspect, tx, export (stdio JSON-RPC 2.0). inspect supports part, lint, topic (including animation and all).
 - JS/TS/WASM and HTTP sculta-server expose the same dialect, spec/topic, and export entry points.
 
-## 10. Planned language extensions [planned, not executable yet]
+## 10. Native rigging and morph animation
 
-See docs/reference/animation-and-rigging-language.md for full proposed syntax and glTF mapping:
-
-- shape_key(part, name, deltas=|from=, value=) and keyframe on key_blocks["Name"].value -> glTF morph targets and weights animation.
-- armature("rig", bones=[...]), bone(...), pose_bone(...) -> skeleton nodes and pose channels.
-- vertex_group(part, bone, weights=...) and skin(part, armature="rig") -> JOINTS_0/WEIGHTS_0, inverseBindMatrices, skins.
-- NLA strips and constraints/drivers (baked to keyframes on export).
-- collection aliases and reusable vertex groups for model organization.
-
-Until those phases land: author or edit rigs/animations in Blender, Godot or 3DGen Studio, then transport/combine the GLB with Sculta Phase 1 passthrough; author object-level animations directly with scene/action/keyframe/fcurve.
+Armature, vertex_group, skin, shape_key and morph_curve author skeletons, normalized weights and morph channels for scene GLB export. Use lowercase operation names. See [native examples and limits](animation-and-rigging-language.md). Use nla for two-action crossfades or 2–16 synchronized layers, ik for two planar bones or 2–64 connected bones with a 3D target and pole and limit for axis bounds. Export bakes the results into ordinary GLB clips. Drivers and collection aliases remain future work.

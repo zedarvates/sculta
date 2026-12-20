@@ -6,6 +6,15 @@
   <img src="assets/readme_hero.png" alt="Sculta — Pure-Rust Rewrite of Headless Blender for AI Agents" width="100%" />
 </p>
 
+## Native Sculta-Pipe examples
+
+Build this fork to try armatures, skin weights, morph targets, constraints, spatial IK, multilayer animation blending and reactive parameters. [Run both benchmarks offline](examples/compact-benchmarks/README.md) or inspect the [Astror owl](examples/compact-benchmarks/astror.sculta) and [adaptive bridge](examples/compact-benchmarks/bridge.sculta) recipes.
+
+```sh
+cargo build --release --locked -p sculta-cli -p sculta-mcp
+python examples/compact-benchmarks/replay.py --out sculta-replay
+```
+
 ## Three-agent benchmarks in this fork
 
 With the same compact client, the hub cut estimated cloud cost by **27.91%** when adding a wing animation to Astror and **19.98%** when resizing an adaptive bridge. Direct and hub GLB exports matched byte for byte.
@@ -59,7 +68,7 @@ EOF
 ### Option 2 — Build Native Rust Binary (~1.7–1.8 MB)
 
 ```bash
-git clone https://github.com/wrong-nebula/sculta.git
+git clone https://github.com/zedarvates/sculta.git
 cd sculta
 cargo build --release
 ./target/release/sculta eval --strict --out flange.glb --render flange.png --draw flange.svg <<'EOF'

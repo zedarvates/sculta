@@ -47,4 +47,4 @@ Chaque tâche a mobilisé **un seul trio par parcours**, dans l’ordre direct c
 
 Le barème local suppose 8 USD par million de tokens en entrée hors cache, 0,40 USD en cache et 40 USD en sortie. Il exclut coordination, matériel et énergie. La facture réelle peut différer.
 
-Les essais utilisent une version locale de développement et un hub externe. Les données publiées permettent de vérifier les calculs. Cette mise à jour documentaire exclut le moteur local, le hub, les journaux privés et les fichiers 3D. Ces résultats sur deux tâches délimitées ne permettent pas de prédire les gains en création libre ou par rapport à Blender.
+Les essais utilisent une version locale de développement et un hub externe. Le [guide de reproduction](../../examples/compact-benchmarks/README.md) permet de générer les GLB et de vérifier les paramètres localement. Le hub externe et les sessions privées restent hors du dépôt. Les données agrégées permettent de recalculer les coûts historiques. Ces résultats sur deux tâches délimitées ne permettent pas de prédire les gains en création libre ou par rapport à Blender.

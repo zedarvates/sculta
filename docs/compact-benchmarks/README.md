@@ -51,4 +51,4 @@ The three roles used the same reported model, `gpt-6.3-astra`, and matching per-
 
 Estimated USD = `(8 × uncached input + 0.40 × cached input + 40 × output) / 1,000,000`. The rates are assumptions from the local benchmark. The estimate excludes the coordinator, hardware and energy. Actual invoices may differ.
 
-These are two case studies on a local development build and an external orchestration hub. The published data supports recalculation only. The build, hub, private session logs and asset files are outside this documentation update. The results describe bounded tasks on existing assets and do not establish savings for unrestricted generation or Blender comparisons.
+These are two case studies on a local development build and an external orchestration hub. The [native replay](../../examples/compact-benchmarks/README.md) builds the GLBs and checks equivalent inputs locally. The external hub and private sessions are outside this repository. Historical token counts and costs can be recalculated from the published aggregates. The results describe bounded tasks on existing assets and do not establish savings for unrestricted generation or Blender comparisons.
