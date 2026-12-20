@@ -67,3 +67,10 @@ The replay measures direct CLI evaluation plus export for Astror, and MCP sessio
 Depuis la racine du dépôt, lancez les commandes de démarrage ci-dessus. Sous Windows, vous pouvez remplacer `python` par `py -3`. Le script génère les cinq GLB, vérifie le retour à 2,4 m après le passage à 3,6 m et enregistre les mesures dans `replay.json`. Ajoutez `--exact` pour imposer les empreintes des fichiers publiées dans le [rapport français](../../docs/compact-benchmarks/README.fr.md). Les mesures cloud restent historiques. Pour les renouveler, utilisez les consignes de chaque rôle dans `tasks.json` sans transmettre les réponses.
 
 [Animation and rigging](../../docs/reference/animation-and-rigging-language.md) · [Reactive recipes](../../docs/reference/language-scope.md#reactive-recipes)
+## GitHub Actions
+
+[Native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml) runs on relevant pushes to main and on manual dispatch. The Windows, Linux and macOS jobs each build locked release binaries and run six pairs without a cloud model. The report job publishes only from main, checks the five artifact hashes against the run metadata, and skips the README commit if main has advanced. README-only commits do not trigger this workflow.
+
+The Actions summary and README distinguish missing or invalid reports from successful replays. The final column counts matches to the historical Windows GLBs. Platform-specific byte differences do not by themselves fail the job. Inspect the downloadable replay-windows, replay-ubuntu and replay-macos artifacts for the five scenes, hashes, raw timings and clearances. Artifact retention is 14 days.
+
+The hosted jobs measure the native engine. The historical agent costs in the separate table remain unchanged. To test the renderer offline, run `python examples/compact-benchmarks/test_ci_report.py`.

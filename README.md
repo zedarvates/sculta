@@ -15,6 +15,16 @@ cargo build --release --locked -p sculta-cli -p sculta-mcp
 python examples/compact-benchmarks/replay.py --out sculta-replay
 ```
 
+## Native benchmarks across platforms
+
+[![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)
+
+<!-- sculta-replay:start -->
+Waiting for the first hosted replay.
+<!-- sculta-replay:end -->
+
+Times are medians on GitHub-hosted runners. Astror includes strict evaluation and export. Each bridge session exports four states, using either incremental updates or full rebuilds. Matching GLBs counts byte-identical files against the original Windows reference. A replay can pass local equivalence checks even when platform hashes differ. [Method and artifacts](examples/compact-benchmarks/README.md#github-actions)
+
 ## Three-agent benchmarks in this fork
 
 With the same compact client, the hub cut estimated cloud cost by **27.91%** when adding a wing animation to Astror and **19.98%** when resizing an adaptive bridge. Direct and hub GLB exports matched byte for byte.
