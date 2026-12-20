@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "tasks": {
+    "Astror": {
+      "glb_sha256": [
+        "5002f2266ef5d8085e04bf87c02c91c41fba71be4f5e841487e4608d5515bdc4"
+      ]
+    },
+    "Bridge": {
+      "glb_sha256": [
+        "8bb5b179377c7a3f48cc17d0f63ac48dabd0cc0832d6beb0c829b6329ced9d39",
+        "36a6e13fe6b5b327db56240cc649f5a3360545e2fc38ec970d40cef127904ac8",
+        "e846f10854b2ef22421211f53eebd3216125be274bea131840b436edbae1cd19",
+        "36a6e13fe6b5b327db56240cc649f5a3360545e2fc38ec970d40cef127904ac8"
+      ]
+    }
+  }
+}

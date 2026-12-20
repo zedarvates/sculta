@@ -56,8 +56,21 @@ class ReportTests(unittest.TestCase):
     def test_platform_difference(self):
         self.ref["Astror"]["glb_sha256"] = ["0" * 64]
         table, complete = self.render()
-        self.assertTrue(complete)
+        self.assertFalse(complete)
         self.assertEqual(table.count("4/5"), 3)
+        self.assertEqual(table.count("Binary mismatch"), 3)
+
+    def test_one_runner_drift_even_with_consistent_manifest(self):
+        path = self.folder / "astror.glb"
+        path.write_bytes(b"locally valid but different")
+        manifest = self.folder / "replay.json"
+        data = json.loads(manifest.read_bytes())
+        data["glb_sha256"]["Astror"] = [hashlib.sha256(path.read_bytes()).hexdigest()]
+        manifest.write_text(json.dumps(data))
+        table, complete = self.render()
+        self.assertFalse(complete)
+        self.assertEqual(table.count("4/5"), 1)
+        self.assertEqual(table.count("5/5"), 2)
 
     def test_markers(self):
         before = f"start\n{report.START}\nold\n{report.END}\nend"

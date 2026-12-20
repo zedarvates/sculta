@@ -18,7 +18,8 @@ pub(crate) fn srgb_to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {
-        ((c + 0.055) / 1.055).powf(2.4)
+        // Keep the f32 transfer constants, but round the portable power only at the end.
+        libm::pow(f64::from((c + 0.055) / 1.055), f64::from(2.4_f32)) as f32
     }
 }
 
@@ -29,7 +30,7 @@ pub(crate) fn linear_to_srgb(c: f32) -> f32 {
     if c <= 0.0031308 {
         c * 12.92
     } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
+        1.055 * libm::pow(f64::from(c), f64::from(1.0_f32 / 2.4)) as f32 - 0.055
     }
 }
 
@@ -382,7 +383,7 @@ fn compute_group_tangents(
             return 0.0;
         }
         let cos_a = ((e1[0] * e2[0] + e1[1] * e2[1] + e1[2] * e2[2]) / (l1 * l2)).clamp(-1.0, 1.0);
-        cos_a.acos()
+        libm::acos(cos_a)
     };
 
     for tri in indices.chunks_exact(3) {

@@ -14,7 +14,7 @@ python examples/compact-benchmarks/replay.py --out sculta-replay
 python docs/compact-benchmarks/report.py
 ```
 
-Use a new output directory for each run. Pass `--bin-dir PATH` if you use a custom Cargo target directory. The default is `target/release`. Use `--pairs 1` for a smoke test or `--pairs 6 --exact` to require all five reference GLB hashes. The reference build ran on Windows. Toolchains and platforms can affect floating-point results and byte layout.
+Use a new output directory for each run. Pass `--bin-dir PATH` if you use a custom Cargo target directory. The default is `target/release`. Use `--pairs 1` for a smoke test or `--pairs 6 --exact` to require all five reference GLB hashes. All platforms use the same [portable reference](portable.json).
 
 The runner writes `astror.glb`, `bridge-0.glb` through `bridge-3.glb` and `replay.json`. The JSON includes executable hashes, reference matches, raw timing samples, medians and clearances. Repeated local exports must be deterministic and reactive updates must match full rebuilds even without `--exact`. A successful run with a reference mismatch warrants inspection before claiming byte parity.
 
@@ -64,13 +64,21 @@ The replay measures direct CLI evaluation plus export for Astror, and MCP sessio
 
 ## Reproduction en français
 
-Depuis la racine du dépôt, lancez les commandes de démarrage ci-dessus. Sous Windows, vous pouvez remplacer `python` par `py -3`. Le script génère les cinq GLB, vérifie le retour à 2,4 m après le passage à 3,6 m et enregistre les mesures dans `replay.json`. Ajoutez `--exact` pour imposer les empreintes des fichiers publiées dans le [rapport français](../../docs/compact-benchmarks/README.fr.md). Les mesures cloud restent historiques. Pour les renouveler, utilisez les consignes de chaque rôle dans `tasks.json` sans transmettre les réponses.
+Depuis la racine du dépôt, lancez les commandes de démarrage ci-dessus. Sous Windows, vous pouvez remplacer `python` par `py -3`. Le script génère les cinq GLB, vérifie le retour à 2,4 m après le passage à 3,6 m et enregistre les mesures dans `replay.json`. Ajoutez `--exact` pour imposer les cinq [empreintes portables](portable.json). Les quatre fichiers du pont gardent leurs empreintes Windows historiques. Celle d’Astror a changé avec la stabilisation des calculs géométriques. Les mesures cloud restent historiques. Pour les renouveler, utilisez les consignes de chaque rôle dans `tasks.json` sans transmettre les réponses.
 
 [Animation and rigging](../../docs/reference/animation-and-rigging-language.md) · [Reactive recipes](../../docs/reference/language-scope.md#reactive-recipes)
 ## GitHub Actions
 
 [Native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml) runs on relevant pushes to main and on manual dispatch. The Windows, Linux and macOS jobs each build locked release binaries and run six pairs without a cloud model. The report job publishes only from main, checks the five artifact hashes against the run metadata, and skips the README commit if main has advanced. README-only commits do not trigger this workflow.
 
-The Actions summary and README distinguish missing or invalid reports from successful replays. The final column counts matches to the historical Windows GLBs. Platform-specific byte differences do not by themselves fail the job. Inspect the downloadable replay-windows, replay-ubuntu and replay-macos artifacts for the five scenes, hashes, raw timings and clearances. Artifact retention is 14 days.
+The Actions summary and README distinguish missing or invalid reports from successful replays. Every job runs with `--exact`. A single differing byte fails the job. The report independently hashes each downloaded artifact and requires five matches on each runner. Inspect the downloadable replay-windows, replay-ubuntu and replay-macos artifacts for the five scenes, hashes, raw timings and clearances. Artifact retention is 14 days.
 
 The hosted jobs measure the native engine. The historical agent costs in the separate table remain unchanged. To test the renderer offline, run `python examples/compact-benchmarks/test_ci_report.py`.
+
+## Binary reproducibility
+
+The [initial run](https://github.com/zedarvates/sculta/actions/runs/50684566307) exposed small differences in normals, bounds, color conversion and triangulation. The relevant rotations, circular samples, angle weights, animation calculations and sRGB transfer functions now use pinned Rust libm routines with architecture-specific features disabled. The exporter still emits full geometry and animation data. SHA-256 covers the entire file without any tolerance or post-processing.
+
+The portable baseline was generated locally before the hosted runs. The four bridge files retain their [historical Windows digests](../../docs/compact-benchmarks/results.json). Astror changed from `a8b09e6e…` to `5002f226…`. Positions, weights, morph targets and animation tracks stayed byte-identical. Ten normal buffers, five index buffers and two size metadata values changed. The historical comparison remains visible in `matches_historical_windows` in each replay report.
+
+This guarantee covers these two fixtures and the tested runners. When making intentional geometry changes, inspect the raw differences and validate the model before proposing any reference change. CI never writes the pinned hashes.

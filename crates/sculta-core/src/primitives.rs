@@ -85,7 +85,7 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         let mut bot_ring = Vec::with_capacity(segs);
         for i in 0..segs {
             let a = 2.0 * PI * (i as f64) / (segs as f64);
-            bot_ring.push(m.add_vert(Vec3::new(r_bot * a.cos(), r_bot * a.sin(), -hz)));
+            bot_ring.push(m.add_vert(Vec3::new(r_bot * libm::cos(a), r_bot * libm::sin(a), -hz)));
         }
         let side_surf = if segs >= MIN_ANALYTIC_CURVED_SEGS {
             let semi = (r_bot / height).atan();
@@ -120,7 +120,7 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
         let mut top_ring = Vec::with_capacity(segs);
         for i in 0..segs {
             let a = 2.0 * PI * (i as f64) / (segs as f64);
-            top_ring.push(m.add_vert(Vec3::new(r_top * a.cos(), r_top * a.sin(), hz)));
+            top_ring.push(m.add_vert(Vec3::new(r_top * libm::cos(a), r_top * libm::sin(a), hz)));
         }
         let side_surf = if segs >= MIN_ANALYTIC_CURVED_SEGS {
             let semi = (r_top / height).atan();
@@ -154,7 +154,7 @@ pub fn make_cone(r_bot: f64, r_top: f64, height: f64, segs: usize, op_id: u32) -
     let mut top_ring = Vec::with_capacity(segs);
     for i in 0..segs {
         let a = 2.0 * PI * (i as f64) / (segs as f64);
-        let (s, c) = a.sin_cos();
+        let (s, c) = libm::sincos(a);
         bot_ring.push(m.add_vert(Vec3::new(r_bot * c, r_bot * s, -hz)));
         top_ring.push(m.add_vert(Vec3::new(r_top * c, r_top * s, hz)));
     }
@@ -220,11 +220,11 @@ pub fn make_sphere(radius: f64, u_segs: usize, v_segs: usize, op_id: u32) -> Pol
     let mut rings = Vec::with_capacity(v_segs - 1);
     for iv in 1..v_segs {
         let phi = -PI * 0.5 + PI * (iv as f64) / (v_segs as f64);
-        let (sp, cp) = phi.sin_cos();
+        let (sp, cp) = libm::sincos(phi);
         let mut ring = Vec::with_capacity(u_segs);
         for iu in 0..u_segs {
             let th = 2.0 * PI * (iu as f64) / (u_segs as f64);
-            let (st, ct) = th.sin_cos();
+            let (st, ct) = libm::sincos(th);
             ring.push(m.add_vert(Vec3::new(radius * cp * ct, radius * cp * st, radius * sp)));
         }
         rings.push(ring);
@@ -391,11 +391,11 @@ pub fn make_torus(major_r: f64, minor_r: f64, major_segs: usize, minor_segs: usi
     let mut rings = Vec::with_capacity(major_segs);
     for i in 0..major_segs {
         let u = 2.0 * PI * (i as f64) / (major_segs as f64);
-        let (su, cu) = u.sin_cos();
+        let (su, cu) = libm::sincos(u);
         let mut ring = Vec::with_capacity(minor_segs);
         for j in 0..minor_segs {
             let v = 2.0 * PI * (j as f64) / (minor_segs as f64);
-            let (sv, cv) = v.sin_cos();
+            let (sv, cv) = libm::sincos(v);
             let r = major_r + minor_r * cv;
             ring.push(m.add_vert(Vec3::new(r * cu, r * su, minor_r * sv)));
         }
@@ -530,7 +530,7 @@ pub fn make_revolve_with_warning(
             let mut ring = Vec::with_capacity(segs);
             for j in 0..segs {
                 let a = 2.0 * PI * (j as f64) / (segs as f64);
-                ring.push(m.add_vert(Vec3::new(r * a.cos(), r * a.sin(), z)));
+                ring.push(m.add_vert(Vec3::new(r * libm::cos(a), r * libm::sin(a), z)));
             }
             rings.push(Ring::Circle(ring));
         }
@@ -650,7 +650,7 @@ pub fn make_tube(points: &[Vec3], radius: f64, ring_segs: usize, closed: bool, o
     let circle: Vec<(f64, f64)> = (0..ring_segs)
         .map(|j| {
             let a = 2.0 * PI * (j as f64) / (ring_segs as f64);
-            let (s, c) = a.sin_cos();
+            let (s, c) = libm::sincos(a);
             (radius * c, radius * s)
         })
         .collect();

@@ -1,4 +1,4 @@
-//! Minimal f64 3D vector & transform math (zero external dependencies, deterministic).
+//! Minimal f64 3D vector & transform math with portable trigonometry.
 
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Div, Mul, Neg, Sub};
@@ -89,19 +89,19 @@ impl Vec3 {
 
     #[inline]
     pub fn rotate_x(self, rad: f64) -> Self {
-        let (s, c) = rad.sin_cos();
+        let (s, c) = libm::sincos(rad);
         Self::new(self.x, self.y * c - self.z * s, self.y * s + self.z * c)
     }
 
     #[inline]
     pub fn rotate_y(self, rad: f64) -> Self {
-        let (s, c) = rad.sin_cos();
+        let (s, c) = libm::sincos(rad);
         Self::new(self.x * c + self.z * s, self.y, -self.x * s + self.z * c)
     }
 
     #[inline]
     pub fn rotate_z(self, rad: f64) -> Self {
-        let (s, c) = rad.sin_cos();
+        let (s, c) = libm::sincos(rad);
         Self::new(self.x * c - self.y * s, self.x * s + self.y * c, self.z)
     }
 
@@ -118,12 +118,12 @@ impl Vec3 {
     }
 
     /// Precompute the 3x3 rotation matrix equivalent to `rotate_euler_xyz_deg` (`Rz * Ry * Rx`)
-    /// so bulk vertex transforms compute `sin_cos()` 3 times total instead of 3 times per vertex.
+    /// so bulk vertex transforms compute `libm::sincos` 3 times total instead of 3 times per vertex.
     #[inline]
     pub fn euler_xyz_deg_matrix(rx: f64, ry: f64, rz: f64) -> [[f64; 3]; 3] {
-        let (sx, cx) = rx.to_radians().sin_cos();
-        let (sy, cy) = ry.to_radians().sin_cos();
-        let (sz, cz) = rz.to_radians().sin_cos();
+        let (sx, cx) = libm::sincos(rx.to_radians());
+        let (sy, cy) = libm::sincos(ry.to_radians());
+        let (sz, cz) = libm::sincos(rz.to_radians());
         [
             [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
             [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],

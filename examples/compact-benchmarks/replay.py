@@ -141,14 +141,15 @@ def main():
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "target/release")
     parser.add_argument("--out", type=Path, required=True, help="New directory for outputs")
     parser.add_argument("--pairs", type=int, default=6)
-    parser.add_argument("--exact", action="store_true", help="Require original Windows SHA-256")
+    parser.add_argument("--exact", action="store_true", help="Require the pinned portable SHA-256 values")
     args = parser.parse_args()
     check(1 <= args.pairs <= 100, "Use 1 to 100 pairs")
     suffix = ".exe" if os.name == "nt" else ""
     cli, server = [args.bin_dir.resolve() / (k + suffix) for k in ("sculta", "sculta-mcp")]
     check(cli.is_file() and server.is_file(), "Build sculta and sculta-mcp first")
     recipe = verify_inputs(json.loads((HERE / "tasks.json").read_bytes()))
-    reference = json.loads((ROOT / "docs/compact-benchmarks/results.json").read_bytes())
+    reference = json.loads((HERE / "portable.json").read_bytes())
+    original = json.loads((ROOT / "docs/compact-benchmarks/results.json").read_bytes())
     timings = dict(astror=[], update=[], rebuild=[])
     assets = {}
     for trial in range(args.pairs):
@@ -167,7 +168,9 @@ def main():
         assets = current
     hashes = {"Astror": [sha(owl)], "Bridge": [sha(b) for b in blobs]}
     matches = {k: v == reference["tasks"][k]["glb_sha256"] for k, v in hashes.items()}
+    historical = {k: v == original["tasks"][k]["glb_sha256"] for k, v in hashes.items()}
     report = dict(pairs=args.pairs, clearance_m=distances, glb_sha256=hashes,
+                  matches_historical_windows=historical,
                   matches_reference=matches, cli_sha256=sha(cli.read_bytes()),
                   mcp_sha256=sha(server.read_bytes()), samples_ms=timings,
                   median_ms={k: round(statistics.median(v), 3) for k, v in timings.items()})

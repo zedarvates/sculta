@@ -181,9 +181,9 @@ fn euler_deg_to_matrix_zup(deg: [f64; 3]) -> [[f64; 3]; 3] {
         deg[1].to_radians(),
         deg[2].to_radians(),
     );
-    let (sx, cx) = rx.sin_cos();
-    let (sy, cy) = ry.sin_cos();
-    let (sz, cz) = rz.sin_cos();
+    let (sx, cx) = libm::sincos(rx);
+    let (sy, cy) = libm::sincos(ry);
+    let (sz, cz) = libm::sincos(rz);
     let mx = [[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]];
     let my = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
     let mz = [[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]];

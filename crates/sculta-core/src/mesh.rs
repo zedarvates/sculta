@@ -861,7 +861,7 @@ impl PolyMesh {
 
         let cos_thresh = self
             .smooth_angle_deg
-            .map(|deg| deg.clamp(0.0, 180.0).to_radians().cos());
+            .map(|deg| libm::cos(deg.clamp(0.0, 180.0).to_radians()));
         let raw_area: Vec<f64> = if self.weighted_normals || any_degen {
             (0..nf).map(|fi| self.face_area(fi).max(1e-12)).collect()
         } else {
@@ -989,7 +989,7 @@ impl PolyMesh {
                         let next = self.verts[f.verts[(ci + 1) % k]];
                         let e1 = (prev - p).normalized();
                         let e2 = (next - p).normalized();
-                        let ang = e1.dot(e2).clamp(-1.0, 1.0).acos().max(1e-4);
+                        let ang = libm::acos(e1.dot(e2).clamp(-1.0, 1.0)).max(1e-4);
                         w *= ang;
                     }
                     corner_weighted_n[base + ci] = fn0 * w;

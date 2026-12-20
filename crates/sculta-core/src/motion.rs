@@ -126,8 +126,8 @@ impl Motion {
                     && base != child
                     && matches!(plane.as_str(), "xy" | "xz" | "yz")
                     && bend.abs() == 1.
-                    && tip[0].hypot(tip[1]).is_finite()
-                    && tip[0].hypot(tip[1]) > 1e-9
+                    && libm::hypot(tip[0], tip[1]).is_finite()
+                    && libm::hypot(tip[0], tip[1]) > 1e-9
                     && check_rows(targets, 3)
             }
             Self::Limit {
@@ -295,27 +295,26 @@ fn solve(
         "xz" => (0, 2, 1, -1.),
         _ => (1, 2, 0, 1.),
     };
-    let (l1, l2) = (upper[x].hypot(upper[y]), tip[0].hypot(tip[1]));
+    let (l1, l2) = (libm::hypot(upper[x], upper[y]), libm::hypot(tip[0], tip[1]));
     if l1 <= 1e-9 || upper[axis].abs() > 1e-6 {
         return Err("ik child offset must lie in the solve plane".into());
     }
-    let rest = upper[y].atan2(upper[x]);
-    let rest_joint = tip[1].atan2(tip[0]) - rest;
+    let rest = libm::atan2(upper[y], upper[x]);
+    let rest_joint = libm::atan2(tip[1], tip[0]) - rest;
     let mut out: [Vec<Keyframe>; 2] = [vec![], vec![]];
     let mut last = [0., 0.];
     for f in rows[0][0] as i64..=rows[rows.len() - 1][0] as i64 {
         let frame = f as f64;
         let a = sample(rows, frame, 1);
         let b = sample(rows, frame, 2);
-        let radius = a.hypot(b);
+        let radius = libm::hypot(a, b);
         if radius < 1e-9 || radius > l1 + l2 + 1e-6 || radius < (l1 - l2).abs() - 1e-6 {
             return Err(format!("ik target unreachable at frame {frame}"));
         }
-        let elbow = bend
-            * ((radius * radius - l1 * l1 - l2 * l2) / (2. * l1 * l2))
-                .clamp(-1., 1.)
-                .acos();
-        let base = b.atan2(a) - (l2 * elbow.sin()).atan2(l1 + l2 * elbow.cos());
+        let cosine = (radius * radius - l1 * l1 - l2 * l2) / (2. * l1 * l2);
+        let elbow = bend * libm::acos(cosine.clamp(-1., 1.));
+        let (sin, cos) = libm::sincos(elbow);
+        let base = libm::atan2(b, a) - libm::atan2(l2 * sin, l1 + l2 * cos);
         for (i, angle) in [base - rest, elbow - rest_joint].into_iter().enumerate() {
             let mut v = [0.; 3];
             last[i] += wrap(sign * angle.to_degrees() - last[i]);

@@ -39,7 +39,7 @@ def render(folder, reference, url, revision, matrix):
     lines = [
         f"[Actions run]({url}) · Tested commit `{revision[:7]}` · Six pairs per platform",
         "",
-        "| Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Matching GLBs |",
+        "| Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Exact GLBs |",
         "|---|---|---:|---:|---:|---:|",
     ]
     complete = matrix == "success"
@@ -51,9 +51,11 @@ def render(folder, reference, url, revision, matrix):
             lines.append(f"| {label} | No valid report | — | — | — | — |")
             complete = False
         else:
-            lines.append(f"| {label} | Passed | {' | '.join(times)} | {count}/5 |")
+            status = "Passed" if count == 5 else "Binary mismatch"
+            complete = complete and count == 5
+            lines.append(f"| {label} | {status} | {' | '.join(times)} | {count}/5 |")
     if not complete:
-        lines.extend(["", "**Incomplete run.** Check the linked jobs before comparing platforms."])
+        lines.extend(["", "**Reproducibility check failed.** Inspect the reports and GLBs in the linked run."])
     return "\n".join(lines), complete
 
 
@@ -66,7 +68,7 @@ def replace(text, table):
 def main():
     env = os.environ
     url = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
-    reference = json.loads(Path("docs/compact-benchmarks/results.json").read_bytes())
+    reference = json.loads(Path(__file__).with_name("portable.json").read_bytes())
     table, complete = render(Path("reports"), reference["tasks"], url,
                              env["GITHUB_SHA"], env["MATRIX_RESULT"])
     with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:

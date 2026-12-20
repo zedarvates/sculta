@@ -49,14 +49,14 @@ fn swing(a: V, b: V, normal: V) -> Mat {
 }
 fn local_angles(parent: Mat, world: Mat, last: V) -> V {
     let [x, y, z] = world.map(|e| parent.map(|p| dot(p, e)));
-    let h = x[0].hypot(x[1]);
+    let h = libm::hypot(x[0], x[1]);
     let yaw = if h > 1e-10 {
-        x[1].atan2(x[0])
+        libm::atan2(x[1], x[0])
     } else {
-        (-y[0]).atan2(y[1])
+        libm::atan2(-y[0], y[1])
     };
-    let pitch = (-x[2]).atan2(h);
-    let roll = if h > 1e-10 { y[2].atan2(z[2]) } else { 0. };
+    let pitch = libm::atan2(-x[2], h);
+    let roll = if h > 1e-10 { libm::atan2(y[2], z[2]) } else { 0. };
     let a = [roll, pitch, yaw].map(f64::to_degrees);
     let near = |r: V| -> V { std::array::from_fn(|j| last[j] + wrap(r[j] - last[j])) };
     let one = near(a);
