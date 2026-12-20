@@ -20,7 +20,13 @@ python examples/compact-benchmarks/replay.py --out sculta-replay
 [![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)
 
 <!-- sculta-replay:start -->
-Waiting for the first hosted replay.
+[Actions run](https://github.com/zedarvates/sculta/actions/runs/50684566307) · Tested commit `28d77aa` · Six pairs per platform
+
+| Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Matching GLBs |
+|---|---|---:|---:|---:|---:|
+| Windows | Passed | 75.75 | 114.39 | 116.36 | 5/5 |
+| Linux | Passed | 41.02 | 74.78 | 73.91 | 2/5 |
+| macOS | Passed | 60.92 | 91.73 | 91.63 | 0/5 |
 <!-- sculta-replay:end -->
 
 Times are medians on GitHub-hosted runners. Astror includes strict evaluation and export. Each bridge session exports four states, using either incremental updates or full rebuilds. Matching GLBs counts byte-identical files against the original Windows reference. A replay can pass local equivalence checks even when platform hashes differ. [Method and artifacts](examples/compact-benchmarks/README.md#github-actions)
