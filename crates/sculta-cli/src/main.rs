@@ -2,7 +2,7 @@
 
 use sculta_core::{LintOptions, LintProfile, MeshInvariants, Scene, Unit};
 use sculta_lang::{
-    eval_script_typed, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF,
+    eval_script_typed, spec_topic, Dialect, SPEC_COMPACT, SPEC_PIPE, SPEC_PIPE_GBNF, SPEC_SCOPE,
 };
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -40,7 +40,7 @@ fn command_usage(cmd: &str) -> Option<String> {
             "{SCRIPT_OPTIONS} (--out|-o|--draw) SVG [--render PNG] {PREVIEW_OPTIONS} [file|-]"
         ),
         "inspect" => "[--unit|-u m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>".into(),
-        "spec" => "[--dialect|-d pipe|compact] [--topic|-t TOPIC | TOPIC] [--gbnf]".into(),
+        "spec" => "[--dialect|-d pipe|compact] [--topic|-t TOPIC | TOPIC] [--all] [--gbnf]".into(),
         "version" => return Some("sculta version | sculta --version | sculta -V".into()),
         _ => return None,
     };
@@ -80,7 +80,7 @@ fn print_help() {
          \n\
          EXAMPLES:\n\
            sculta eval --scene --out scene.glb --render preview.png scene.sculta\n\
-           sculta spec --topic deform     # also: curves, uv, remesh, scene\n\
+           sculta spec --topic deform     # also: curves, uv, remesh, scene, animation, all\n\
          \n\
          EXIT CODES:\n\
            0  Success\n\
@@ -148,6 +148,7 @@ fn main() {
         "spec" => {
             let mut dialect = Dialect::Pipe;
             let mut gbnf = false;
+            let mut all = false;
             let mut topic: Option<String> = None;
             let mut i = 1;
             while i < args.len() {
@@ -165,7 +166,7 @@ fn main() {
                     }
                     "--topic" | "-t" => {
                         if option_value(&args, i).is_none() {
-                            eprintln!("ERR: --topic requires value (deform|curves|uv|remesh|scene)");
+                            eprintln!("ERR: --topic requires value (deform|curves|uv|remesh|scene|animation|all)");
                             process::exit(2);
                         }
                         topic = Some(args[i + 1].clone());
@@ -173,6 +174,10 @@ fn main() {
                     }
                     "--gbnf" => {
                         gbnf = true;
+                        i += 1;
+                    }
+                    "--all" | "--full" => {
+                        all = true;
                         i += 1;
                     }
                     arg if arg.starts_with('-') => {
@@ -189,7 +194,13 @@ fn main() {
                     }
                 }
             }
-            if let Some(t) = topic {
+            if all {
+                if topic.is_some() || gbnf {
+                    eprintln!("ERR: `sculta spec --all` cannot be combined with --topic or --gbnf");
+                    process::exit(2);
+                }
+                write_stdout_line(SPEC_SCOPE);
+            } else if let Some(t) = topic {
                 match spec_topic(&t) {
                     Ok(s) => {
                         write_stdout_line(s);

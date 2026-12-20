@@ -1161,7 +1161,7 @@ pub fn write_scene_glb_bytes_with_options(
     unit: Unit,
     opts: crate::instancing::GlbSceneOptions,
 ) -> Result<Vec<u8>, String> {
-    write_grouped_scene_glb(nodes, unit, opts, &Default::default())
+    write_grouped_scene_glb(nodes, unit, opts, &Default::default(), &Default::default())
 }
 
 pub(crate) fn write_grouped_scene_glb(
@@ -1169,9 +1169,10 @@ pub(crate) fn write_grouped_scene_glb(
     unit: Unit,
     opts: crate::instancing::GlbSceneOptions,
     frames: &std::collections::BTreeMap<&str, crate::instancing::Trs>,
+    animated: &std::collections::BTreeSet<&str>,
 ) -> Result<Vec<u8>, String> {
     use crate::instancing::{
-        choose_scene_pack_strategy, deduplicate_scene_nodes, partition_spatial_cells,
+        choose_scene_pack_strategy, deduplicate_preserving_origins, partition_spatial_cells,
         ClusterPackFeatures, DedupInstance, ScenePackStrategy,
     };
     use std::collections::{BTreeMap, HashMap};
@@ -1183,7 +1184,7 @@ pub(crate) fn write_grouped_scene_glb(
 
     let (prototypes, instances): (Vec<&std::sync::Arc<PolyMesh>>, Vec<DedupInstance<'_>>) =
         if opts.deduplicate {
-            let dedup = deduplicate_scene_nodes(nodes);
+            let dedup = deduplicate_preserving_origins(nodes, animated);
             (dedup.prototypes, dedup.instances)
         } else {
             let mut protos: Vec<&std::sync::Arc<PolyMesh>> = Vec::new();
@@ -1518,7 +1519,8 @@ pub(crate) fn write_grouped_scene_glb(
             } else {
                 max_grp as f64 / idxs.len() as f64
             },
-            allow_gpu_instancing: opts.gpu_instancing,
+            allow_gpu_instancing: opts.gpu_instancing
+                && !idxs.iter().any(|&i| animated.contains(instances[i].name)),
             preserve_node_names: opts.preserve_node_names,
         };
         proto_strategies[pi] = choose_scene_pack_strategy(&feats);
@@ -2901,9 +2903,9 @@ pub fn write_blend_from_glb_bytes(glb_bytes: &[u8], out: &Path) -> Result<(), St
         .map_err(|e| format!("write temp glb {}: {e}", tmp_glb.display()))?;
 
     let py = format!(
-        "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); \
-         bpy.ops.import_scene.gltf(filepath={:?}); \
+        "{}\nimport_sculta_glb({:?})\n\
          bpy.ops.wm.save_as_mainfile(filepath={:?})",
+        include_str!("../../../bin/blend-import.py"),
         tmp_glb.to_string_lossy(),
         abs_out.to_string_lossy()
     );

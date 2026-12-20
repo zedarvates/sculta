@@ -66,7 +66,8 @@ The default `quad` shows front, right, top and isometric views. When a projected
 
 ### `spec`
 
-- Both CLIs: `spec [--dialect pipe|compact] [--topic <deform|curves|uv|normals|remesh|scene>] [--gbnf]` (also accepts topic as a positional argument, e.g. `sculta spec deform`).
+- Both CLIs accept `spec [--dialect pipe|compact] [--topic <deform|curves|uv|normals|remesh|scene|animation|all>] [--gbnf]`. The topic can also be positional, as in `sculta spec animation`.
+- `sculta spec --all` (alias `--full`) prints the complete language scope. Use it without a topic or `--gbnf`.
 
 ## Exit codes
 

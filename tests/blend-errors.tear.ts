@@ -4,20 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { choice, expect, host, test } from "@anomaly/tear/mbt";
+import { fakeBlender } from "./fixtures/fake-blender.mjs";
 
 const cli = fileURLToPath(new URL("../bin/sculta.mjs", import.meta.url));
-const blender = fileURLToPath(new URL("./fixtures/blender-python-error.sh", import.meta.url));
 type Action = { op: "part" | "scene" | "multiple" };
 
 const command = host<string, Action, boolean>({
   open: () => mkdtempSync(join(tmpdir(), "sculta-blend-")),
   act(cwd, { op }) {
     const native = process.env.SCULTA_TEST_CLI;
+    const { bin, preload } = fakeBlender(cwd);
     const flags = op === "multiple" ? ["-o", "part.glb"] : op === "scene" ? ["--scene"] : [];
     const r = spawnSync(native || "node", [
-      ...(native ? [] : [cli]), "eval", "--json", ...flags, "--out", "part.blend",
+      ...(native ? [] : [...preload, cli]), "eval", "--json", ...flags, "--out", "part.blend",
     ], {
-      cwd, env: { ...process.env, BLENDER_BIN: blender }, encoding: "utf8",
+      cwd, env: { ...process.env, BLENDER_BIN: bin, SCULTA_TEST_BLENDER_ERROR: "1" }, encoding: "utf8",
       input: "a = box(1,2,3)\nb = box(1,1,1) | move(3,0,0)\n",
     });
     if (r.error) throw r.error;

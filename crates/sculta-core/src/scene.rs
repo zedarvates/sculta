@@ -142,6 +142,15 @@ impl ContactMesh<'_> {
     }
 }
 
+/// Share immutable animation data across checkpoints. The original GLB stays
+/// shared even when a timeline change makes the authored state diverge.
+#[derive(Debug, Clone, Default)]
+struct AnimationState {
+    timeline: crate::animation::SceneTimeline,
+    actions: Vec<crate::animation::Action>,
+    rig_source: Option<Arc<crate::gltf_passthrough::RigSource>>,
+}
+
 #[derive(Debug, Clone)]
 struct SceneSnapshot {
     boolean_approximate: bool,
@@ -156,6 +165,7 @@ struct SceneSnapshot {
     op_counter: u32,
     unit: Unit,
     export_settings: ExportSettings,
+    animation: Arc<AnimationState>,
     /// Monotonic checkpoint save order (0 for undo/tx snapshots; >0 for saved checkpoints).
     saved_seq: u64,
 }
@@ -221,6 +231,7 @@ pub struct Scene {
     pub max_faces_per_part: usize,
     pub max_statements: usize,
     pub assets: BTreeMap<String, Vec<u8>>,
+    animation: Arc<AnimationState>,
     pub query_notes: Vec<String>,
     pub eval_warnings: Vec<String>,
 }
@@ -259,6 +270,7 @@ impl Scene {
             last_exported_rev: u64::MAX,
             unit: Unit::default(),
             export_settings: ExportSettings::default(),
+            animation: Arc::default(),
             strict_manifold: false,
             boolean_approximate: false,
             allow_fs_import: true,
@@ -285,6 +297,147 @@ impl Scene {
             self.revision += 1;
         }
     }
+
+    /// Current animation timeline (fps and frame range).
+    #[inline]
+    pub fn timeline(&self) -> crate::animation::SceneTimeline {
+        self.animation.timeline
+    }
+
+    /// Authored actions in declaration order.
+    #[inline]
+    pub fn actions(&self) -> &[crate::animation::Action] {
+        &self.animation.actions
+    }
+
+    fn touch_animation(&mut self) {
+        self.push_undo();
+        self.revision += 1;
+    }
+
+    /// Set the Blender-like scene timeline: fps and inclusive frame range.
+    pub fn set_timeline(
+        &mut self,
+        fps: f64,
+        frame_start: f64,
+        frame_end: f64,
+    ) -> Result<(), String> {
+        let timeline = crate::animation::SceneTimeline { fps, frame_start, frame_end };
+        timeline.validate()?;
+        if self.timeline() != timeline {
+            self.touch_animation();
+            Arc::make_mut(&mut self.animation).timeline = timeline;
+        }
+        Ok(())
+    }
+
+    /// Create an action if missing; update its loop flag when provided.
+    pub fn define_action(&mut self, name: &str, looped: Option<bool>) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 128 {
+            return Err("action name must be 1..=128 characters".into());
+        }
+        if let Some(i) = self.actions().iter().position(|a| a.name == name) {
+            if let Some(flag) = looped {
+                if self.actions()[i].looped != flag {
+                    self.touch_animation();
+                    Arc::make_mut(&mut self.animation).actions[i].looped = flag;
+                }
+            }
+            return Ok(());
+        }
+        self.touch_animation();
+        Arc::make_mut(&mut self.animation).actions.push(crate::animation::Action {
+            name: name.to_string(),
+            looped: looped.unwrap_or(false),
+            curves: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Add or replace one keyframe on an F-curve (Blender-style action/channel/keyframe).
+    pub fn set_keyframe(
+        &mut self,
+        action: &str,
+        target: &str,
+        path: crate::animation::AnimPath,
+        frame: f64,
+        value: [f64; 3],
+        interp: crate::animation::Interpolation,
+    ) -> Result<(), String> {
+        if target.trim().is_empty() {
+            return Err("keyframe target must not be empty".into());
+        }
+        if !frame.is_finite() || value.iter().any(|v| !v.is_finite()) {
+            return Err("keyframe frame and value must be finite".into());
+        }
+        let key = crate::animation::Keyframe {
+            frame,
+            value,
+            interp,
+        };
+        self.set_fcurve(
+            action,
+            target,
+            path,
+            vec![key],
+            true,
+        )
+    }
+
+    /// Add a keyframe (merge=true) or replace the whole F-curve (merge=false).
+    pub fn set_fcurve(
+        &mut self,
+        action: &str,
+        target: &str,
+        path: crate::animation::AnimPath,
+        mut keys: Vec<crate::animation::Keyframe>,
+        merge: bool,
+    ) -> Result<(), String> {
+        if target.trim().is_empty() {
+            return Err("fcurve target must not be empty".into());
+        }
+        if keys.is_empty() {
+            return Err("fcurve requires at least one keyframe".into());
+        }
+        for k in &keys {
+            if !k.frame.is_finite() || k.value.iter().any(|v| !v.is_finite()) {
+                return Err("keyframe frame and value must be finite".into());
+            }
+        }
+        keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+        keys.dedup_by(|a, b| a.frame == b.frame);
+        self.define_action(action, None)?;
+        let act = Arc::make_mut(&mut self.animation)
+            .actions
+            .iter_mut()
+            .find(|a| a.name == action.trim())
+            .expect("action exists");
+        if let Some(existing) = act
+            .curves
+            .iter_mut()
+            .find(|c| c.target == target && c.path == path)
+        {
+            if merge {
+                existing
+                    .keys
+                    .retain(|ek| !keys.iter().any(|nk| ek.frame == nk.frame));
+                existing.keys.extend(keys);
+                existing.keys.sort_by(|a, b| a.frame.total_cmp(&b.frame));
+            } else {
+                existing.keys = keys;
+            }
+        } else {
+            act.curves.push(crate::animation::FCurve {
+                target: target.to_string(),
+                path,
+                keys,
+            });
+        }
+        self.revision += 1;
+        Ok(())
+    }
+
 
     /// Record that the current scene revision has been visually rendered (e.g. PNG preview).
     pub fn mark_rendered(&mut self) {
@@ -550,9 +703,38 @@ impl Scene {
         keep_frames: bool,
         warnings: &mut GlbImportWarnings,
     ) -> Result<Vec<String>, SceneError> {
+        let bytes = self.glb_source(path).map_err(SceneError::OpFailed)?.into_owned();
+        let rig_yup = crate::gltf_passthrough::parse_glb(&bytes).ok()
+            .filter(|(root, _)| crate::gltf_passthrough::has_rig_features(root))
+            .map(|(root, _)| crate::gltf_passthrough::source_yup(&root));
+        if rig_yup.is_some() && self.animation.rig_source.is_some() {
+            return Err(SceneError::OpFailed(
+                "multiple rigged GLB sources are not supported in one scene".into(),
+            ));
+        }
+        if let Some(source_yup) = rig_yup {
+            if yup.is_some_and(|requested| requested != source_yup) || self.unit != Unit::Meter {
+                return Err(SceneError::OpFailed(format!(
+                    "{}: import requires metres and source yup={source_yup}",
+                    crate::gltf_passthrough::RIG_PASSTHROUGH_ERROR
+                )));
+            }
+        }
         let mut frames = crate::import::GroupFrames::new();
-        let parts = self.read_scene_parts(path, yup, keep_frames.then_some(&mut frames), warnings)
-            .map_err(SceneError::OpFailed)?;
+        let mut parts = crate::import::read_glb_geometry(
+            &bytes,
+            yup,
+            true,
+            keep_frames.then_some(&mut frames),
+            warnings,
+        )
+        .map_err(SceneError::OpFailed)?;
+        let scale = 1.0 / self.unit.meters_per_unit();
+        if scale != 1.0 {
+            for (_, _, mesh) in &mut parts {
+                mesh.scale(Vec3::new(scale, scale, scale));
+            }
+        }
         for (path, frame) in &mut frames {
             for t in &mut frame.translation {
                 *t /= self.unit.meters_per_unit();
@@ -589,6 +771,25 @@ impl Scene {
         }
         if !frames.is_empty() {
             Arc::make_mut(&mut self.group_frames).extend(frames);
+        }
+        if let Some(source_yup) = rig_yup {
+            let mut stamps = BTreeMap::new();
+            let mut groups = BTreeMap::new();
+            for name in &names {
+                if let Some(entry) = self.parts.get(name) {
+                    stamps.insert(name.clone(), crate::gltf_passthrough::mesh_stamp(&entry.mesh));
+                }
+                if let Some(group) = self.part_groups.get(name) {
+                    groups.insert(name.clone(), group.clone());
+                }
+            }
+            Arc::make_mut(&mut self.animation).rig_source = Some(Arc::new(crate::gltf_passthrough::RigSource {
+                bytes,
+                yup: source_yup,
+                parts: stamps,
+                groups,
+                pivots: self.group_pivots.clone(),
+            }));
         }
         Ok(names)
     }
@@ -896,6 +1097,9 @@ impl Scene {
         opts: GlbSceneOptions,
     ) -> Result<Vec<u8>, SceneError> {
         self.require_unperturbed_session()?;
+        if let Some(src) = self.animation.rig_source.as_deref() {
+            return self.export_rig_passthrough(src, opts).map_err(SceneError::OpFailed);
+        }
         // Each part is written relative to its pivot (its own, else the scene default) and its node
         // is moved there, so world placement is unchanged. Instances keep their prototype's origin.
         let prepared: Vec<(Arc<PolyMesh>, crate::math::Vec3)> = self
@@ -936,7 +1140,11 @@ impl Scene {
         {
             opts.deduplicate = false;
         }
-        let glb = crate::export::write_grouped_scene_glb(&nodes, self.unit, opts, &self.group_transforms())
+        let animated = self.actions().iter().flat_map(|action| &action.curves)
+            .map(|curve| curve.target.as_str()).collect();
+        let glb = crate::export::write_grouped_scene_glb(
+            &nodes, self.unit, opts, &self.group_transforms(), &animated,
+        )
             .map_err(SceneError::OpFailed)?;
         let extras: Vec<(&str, serde_json::Value)> = self
             .parts
@@ -961,11 +1169,138 @@ impl Scene {
                     .map(move |a| a.to_gltf_json(opts.yup, mpu, Some(name.as_str())))
             })
             .collect();
-        crate::export_opts::add_glb_provenance_with_decals(&glb, self.unit, &extras, &asset_decals)
-            .and_then(|bytes| self.mark_approximate_glb(bytes))
-            .map_err(SceneError::OpFailed)
+        let timeline = self.timeline();
+        let bytes = crate::export_opts::add_scene_provenance(
+            &glb,
+            self.unit,
+            &extras,
+            &asset_decals,
+            (!self.actions().is_empty() || timeline != crate::SceneTimeline::default())
+                .then_some(timeline),
+        )
+        .map_err(SceneError::OpFailed)?;
+        let bytes = if self.actions().is_empty() {
+            bytes
+        } else {
+            crate::animation::inject_actions_into_glb(
+                &bytes,
+                self.timeline(),
+                self.actions(),
+                opts.yup,
+                self.unit,
+            )
+            .map_err(SceneError::OpFailed)?
+        };
+        self.mark_approximate_glb(bytes).map_err(SceneError::OpFailed)
     }
 
+    fn export_rig_passthrough(
+        &self,
+        src: &crate::gltf_passthrough::RigSource,
+        opts: GlbSceneOptions,
+    ) -> Result<Vec<u8>, String> {
+        use crate::instancing::SceneExportNode;
+        let hint = crate::gltf_passthrough::RIG_PASSTHROUGH_ERROR;
+        if !self.actions().is_empty() {
+            return Err(format!(
+                "{hint}: les actions authored ne sont pas encore supportees avec une source GLB riggee"
+            ));
+        }
+        if self.unit != Unit::Meter {
+            return Err(format!(
+                "{hint}: la source importee doit rester en metres (unite courante {})",
+                self.unit
+            ));
+        }
+        if opts.yup != src.yup {
+            return Err(format!(
+                "{hint}: yup={} incompatible avec la source yup={}",
+                opts.yup, src.yup
+            ));
+        }
+        if self.export_settings.pivot != crate::mesh::Pivot::Origin {
+            return Err(format!(
+                "{hint}: pivot non-origin non supporte sur une source riggee"
+            ));
+        }
+        for (name, stamp) in &src.parts {
+            if self.part_groups.get(name) != src.groups.get(name) {
+                return Err(format!("{hint}: imported part '{name}' changed group"));
+            }
+            let mut ancestor = self.part_group(name);
+            while let Some(path) = ancestor {
+                if self.group_pivots.get(path) != src.pivots.get(path) {
+                    return Err(format!("{hint}: pivot changed on imported group '{path}'"));
+                }
+                ancestor = path.rsplit_once('/').map(|(parent, _)| parent);
+            }
+            match self.parts.get(name) {
+                None => {
+                    return Err(format!(
+                        "{hint}: la piece importee '{name}' a ete retiree"
+                    ))
+                }
+                Some(entry) => {
+                    if entry.mesh.pivot.is_some() || !entry.mesh.decal_anchors().is_empty() {
+                        return Err(format!(
+                            "{hint}: pivot ou decal sur la piece importee '{name}' non supporte"
+                        ));
+                    }
+                    if crate::gltf_passthrough::mesh_stamp(&entry.mesh) != *stamp {
+                        return Err(format!(
+                            "{hint}: la piece importee '{name}' a ete modifiee; l'edition de geometrie riggee/animee n'est pas encore supportee"
+                        ));
+                    }
+                }
+            }
+        }
+        if !self.instances.is_empty() {
+            return Err(format!(
+                "{hint}: les instances explicites ne sont pas supportees en mode passthrough"
+            ));
+        }
+        let new_names: Vec<&String> = self
+            .parts
+            .keys()
+            .filter(|name| !src.parts.contains_key(*name))
+            .collect();
+        if new_names.is_empty() {
+            return Ok(src.bytes.clone());
+        }
+        let prepared: Vec<(&str, Arc<PolyMesh>, Vec3)> = new_names
+            .iter()
+            .map(|name| {
+                let (mesh, pivot) = crate::export_opts::prepare_part(
+                    &self.parts[*name].mesh,
+                    &self.export_settings,
+                );
+                (name.as_str(), mesh, pivot)
+            })
+            .collect();
+        let mut nodes: Vec<SceneExportNode<'_>> = Vec::with_capacity(prepared.len());
+        for (name, mesh, pivot) in &prepared {
+            nodes.push(SceneExportNode {
+                name,
+                group: self.part_groups.get(*name).map(String::as_str),
+                mesh,
+                trs: Trs::from_translation(*pivot),
+            });
+        }
+        let extra_opts = GlbSceneOptions {
+            yup: src.yup,
+            deduplicate: false,
+            gpu_instancing: false,
+            preserve_node_names: true,
+        };
+        let extra = crate::export::write_grouped_scene_glb(
+            &nodes,
+            Unit::Meter,
+            extra_opts,
+            &self.group_transforms(),
+            &BTreeSet::new(),
+        )?;
+        crate::gltf_passthrough::merge_glb(&src.bytes, &extra)
+    }
     /// Iterate named parts followed by lightweight instances, including each world placement.
     pub fn placed_nodes(&self) -> impl Iterator<Item = SceneExportNode<'_>> {
         let parts = self.parts.iter().map(|(name, entry)| SceneExportNode {
@@ -1178,6 +1513,7 @@ impl Scene {
             op_counter: self.op_counter,
             unit: self.unit,
             export_settings: self.export_settings,
+            animation: Arc::clone(&self.animation),
             saved_seq: 0,
         }
     }
@@ -1195,6 +1531,7 @@ impl Scene {
         self.op_counter = snap.op_counter;
         self.unit = snap.unit;
         self.export_settings = snap.export_settings;
+        self.animation = snap.animation;
     }
 
     /// Execute `f` inside an isolated transaction: commits on `Ok`, rolls back completely on `Err`.
@@ -2788,6 +3125,32 @@ impl Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rig_bytes_are_shared_across_history_and_undo() {
+        use crate::animation::{AnimPath, Interpolation};
+        let mut source = Scene::new();
+        source.add_box("hero", 1.0, 2.0, 3.0, Vec3::ZERO).expect("hero");
+        source.set_keyframe("clip", "hero", AnimPath::Location, 1.0, [0.0; 3], Interpolation::Linear)
+            .expect("key");
+        let mut scene = Scene::new();
+        scene.insert_asset("rig.glb", source.export_scene_glb_bytes(true).expect("glb"));
+        scene.import_glb_scene("rig.glb", None, false).expect("import");
+        let buffer = scene.animation.rig_source.as_ref().expect("rig").bytes.as_ptr();
+        for i in 0..64 {
+            scene.checkpoint(&format!("checkpoint-{i}"));
+            scene.set_timeline(24.0, 1.0, 10.0 + f64::from(i)).expect("timeline");
+        }
+        let tx = scene.begin_transaction();
+        for snap in tx.history.snapshots.values().chain(&tx.history.undo_stack) {
+            assert_eq!(snap.animation.rig_source.as_ref().expect("rig").bytes.as_ptr(), buffer);
+        }
+        scene.abort_transaction(tx);
+        for _ in 0..64 {
+            scene.undo().expect("undo");
+            assert_eq!(scene.animation.rig_source.as_ref().expect("rig").bytes.as_ptr(), buffer);
+        }
+    }
 
     #[test]
     fn lint_tells_a_sealed_void_from_an_inside_out_shell_outside_the_body() {

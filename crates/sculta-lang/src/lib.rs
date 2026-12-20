@@ -181,7 +181,21 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|seam|between(a,b)|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)
-Topics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst,decal_anchor)"#;
+Animation (Blender-like, export with --scene / scene=true): scene(fps=24, frame_start=1, frame_end=48); action("Idle", loop=true); keyframe(action, target, "location"|"rotation_euler"|"scale", frame, value=(x,y,z), interp="constant"|"linear"|"bezier"); fcurve(action, target, path, keys=[(frame,x,y,z),...], interp=). rotation_euler is in degrees (Sculta rot() convention); target is a part or exported node name; Bezier is sampled per frame on export.
+Topics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst,decal_anchor) animation(scene,action,keyframe,fcurve) all(complete scope)"#;
+
+/// Complete language scope document (also exposed by `sculta spec --all` and MCP inspect topic "all").
+pub const SPEC_SCOPE: &str = include_str!("../../../docs/reference/language-scope.md");
+
+/// On-demand animation topic (Phase 2a actions/F-curves and current limits).
+pub const SPEC_ANIMATION: &str = r#"Sculta-Pipe // Blender-inspired animation (v0.4.8-dev):
+- scene(fps=24, frame_start=1, frame_end=48) or scene(fps=30, frame_range=(0, 30)) — scene timeline; fps in (0,240], frame_end > frame_start.
+- action("Idle", loop=true) — named clip; multiple actions export as multiple glTF animations; loop writes extras.loop=true.
+- keyframe(action, target, "location"|"rotation_euler"|"scale", frame, value=(x,y,z), interp="constant"|"linear"|"bezier") — target is an exported part/node name; rotation_euler is XYZ degrees; default interp is bezier.
+- fcurve(action, target, path, keys=[(frame,x,y,z),...], interp=) — bulk F-curve (keys may also be (frame,(x,y,z))).
+- Export with --scene or scene=true. Outgoing segments determine interpolation. Constant uses STEP. Linear uses LINEAR with extra samples for large Euler turns. Bezier/mixed curves use LINEAR at key times and sampled frames. Times start at (frame - min(frame_start, earliest key))/fps.
+- Locked: authored actions combined with a rigged GLB passthrough source return a clear error. Shape keys, armature/bone/pose_bone, vertex_group/skin, NLA and constraints are planned (docs/reference/animation-and-rigging-language.md).
+The complete language scope is available with sculta spec --all (or inspect topic "all")."#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.
 pub fn op_usage_hint(name: &str) -> Option<&'static str> {
@@ -203,6 +217,10 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         "load" | "import" => Some("load(\"path.glb|obj|stl\", yup=)"),
         "group" => Some("group(\"parent/child\") or group(\"parent/child\", [\"a\", \"b\"])"),
         "inst" | "instance" => Some("inst(proto, at=[(x,y,z),...], rot=[(rx,ry,rz),...], scale=, group=, name=)"),
+        "scene" | "timeline" => Some("scene(fps=24, frame_start=1, frame_end=48) or scene(fps=30, frame_range=(0, 30))"),
+        "action" => Some("action(\"Idle\", loop=true)"),
+        "keyframe" => Some("keyframe(action, target, \"location\"|\"rotation_euler\"|\"scale\", frame, value=(x,y,z), interp=\"constant\"|\"linear\"|\"bezier\")"),
+        "fcurve" => Some("fcurve(action, target, path, keys=[(frame,x,y,z),...], interp=\"constant\"|\"linear\"|\"bezier\")"),
         _ => None,
     }
 }
@@ -210,6 +228,8 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
 /// Progressive on-demand domain specs (loaded only when requested).
 pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
     match topic.trim().to_lowercase().as_str() {
+        "all" | "scope" => Ok(SPEC_SCOPE),
+        "animation" => Ok(SPEC_ANIMATION),
         "deform" => Ok(
             "Sculta-Pipe // Deform & Solidify:\n\
              - `solidify(t, offset=-1.0, open_top=false)` — true vertex-normal offset shell (safe on concave/curved shapes)\n\
@@ -251,7 +271,7 @@ pub fn spec_topic(topic: &str) -> Result<&'static str, String> {
              - Pass `scene: true` to MCP `export` (or `--scene` in `sculta eval` / `sculta render` / `sculta draw`) to export ALL named parts & instances together (`.glb`/`.blend` hierarchy, `.obj` `o <name>` groups, multi-`<object>` `.3mf`, multi-solid `.step`, combined `.stl`, and full-scene `.png`/`.svg` previews). Without `--scene`, only the last-modified part exports.\n\
              - Prefix temporary/helper meshes with `_` (e.g. `_bar = ...`) so they stay local and do not appear in `scene.parts` or `scene: true` exports; remove an existing named part or instance set with `del(\"name\")`."
         ),
-        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene)")),
+        other => Err(format!("unknown spec topic '{other}' (valid: deform, curves, uv, remesh, scene, animation, all)")),
     }
 }
 

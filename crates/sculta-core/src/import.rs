@@ -702,6 +702,28 @@ impl GlbImportWarnings {
     }
 }
 
+/// Import and passthrough must select the same scene, including the fallback to scene 0.
+pub(crate) fn active_scene_index(doc: &Value) -> Option<usize> {
+    let scenes = doc.get("scenes")?.as_array()?;
+    let index = doc.get("scene").and_then(Value::as_u64).unwrap_or_default();
+    (!scenes.is_empty()).then_some(if index < scenes.len() as u64 { index as usize } else { 0 })
+}
+
+/// Documents without a scene list have implicit roots.
+pub(crate) fn implicit_roots(nodes: &[Value]) -> Vec<usize> {
+    let mut has_parent = vec![false; nodes.len()];
+    for node in nodes {
+        if let Some(children) = node.get("children").and_then(Value::as_array) {
+            for child in children.iter().filter_map(Value::as_u64) {
+                if child < nodes.len() as u64 {
+                    has_parent[child as usize] = true;
+                }
+            }
+        }
+    }
+    (0..nodes.len()).filter(|&i| !has_parent[i]).collect()
+}
+
 pub(crate) fn read_glb_geometry(
     bytes: &[u8],
     yup_override: Option<bool>,
@@ -797,11 +819,7 @@ pub(crate) fn read_glb_geometry(
     // Indexed by the same parent links as ancestors, allocated only on opt-in.
     let mut frame_paths: Vec<String> = Vec::new();
     let mut path_budget = MAX_IMPORT_BYTES;
-    let active_scene_idx = gltf.get("scene").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-    let active_scene = gltf
-        .get("scenes")
-        .and_then(|v| v.as_array())
-        .and_then(|arr| arr.get(active_scene_idx).or_else(|| arr.first()));
+    let active_scene = active_scene_index(&gltf).map(|i| &gltf["scenes"][i]);
     if let Some(nodes) = gltf.get("nodes").and_then(|v| v.as_array()) {
         // (node, parent world matrix, depth, nearest named ancestor)
         let mut stack = Vec::new();
@@ -818,22 +836,8 @@ pub(crate) fn read_glb_geometry(
             }
         }
         if active_scene.is_none() {
-            let mut has_parent = vec![false; nodes.len()];
-            for n in nodes {
-                if let Some(ch) = n.get("children").and_then(|v| v.as_array()) {
-                    for c in ch {
-                        if let Some(ci) = c.as_u64().map(|x| x as usize) {
-                            if ci < has_parent.len() {
-                                has_parent[ci] = true;
-                            }
-                        }
-                    }
-                }
-            }
-            for (i, &hp) in has_parent.iter().enumerate() {
-                if !hp {
-                    stack.push((i, mat4_identity(), 0, None));
-                }
+            for i in implicit_roots(nodes) {
+                stack.push((i, mat4_identity(), 0, None));
             }
         }
         const MAX_GLB_NODE_VISITS: usize = 16_384;

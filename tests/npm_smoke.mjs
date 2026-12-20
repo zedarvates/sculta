@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, statSy
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fakeBlender } from "./fixtures/fake-blender.mjs";
 import { loadSculta, evalPipe, exportMesh, renderPng, drawSvg, getSpec, getSpecTopic } from "../lib/index.mjs";
 import {
   loadSculta as loadEdgeSculta,
@@ -18,6 +19,7 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, "..");
 const tmp = mkdtempSync(join(tmpdir(), "sculta-npm-test-"));
+const windows = process.platform === "win32";
 
 function sceneNodeNames(path) {
   const glb = readFileSync(path);
@@ -35,6 +37,18 @@ try {
   assert.ok(/root\s+::=/.test(gbnf), "gbnf contains root rule");
   const deformTopic = await getSpecTopic("deform");
   assert.ok(deformTopic.includes("solidify"), "specTopic(deform) includes solidify");
+  // Git may check out CRLF while the packaged WASM embeds LF, or vice versa.
+  const normalizeSpec = text => text.replaceAll("\r\n", "\n").trim();
+  const scopeText = normalizeSpec(readFileSync(join(ROOT, "docs/reference/language-scope.md"), "utf8"));
+  assert.equal(normalizeSpec(await getSpecTopic("all")), scopeText);
+  assert.match(await getSpecTopic("animation"), /rotation_euler/);
+  const specArgs = [join(ROOT, "bin/sculta.mjs"), "spec"];
+  for (const flags of [["--all"], ["--full"], ["--topic", "all"]]) {
+    assert.equal(normalizeSpec(execFileSync(process.execPath, [...specArgs, ...flags], {encoding: "utf8"})), scopeText);
+  }
+  for (const flags of [["--all", "--gbnf"], ["--all", "--topic", "scene"]]) {
+    assert.equal(spawnSync(process.execPath, [...specArgs, ...flags]).status, 2);
+  }
 
   const flangeCode = `
 flange = box(4, 2, 0.4)
@@ -66,7 +80,7 @@ section(flange, 0.0)
     await exportMesh(weldedPlate, "glb", { strict: true }),
     "welded boolean exports must remain deterministic"
   );
-  const nativeWeldCli = join(ROOT, "target", "release", process.platform === "win32" ? "sculta.exe" : "sculta");
+  const nativeWeldCli = join(ROOT, "target", "release", windows ? "sculta.exe" : "sculta");
   if (existsSync(nativeWeldCli)) {
     const native = JSON.parse(execFileSync(nativeWeldCli, ["eval", "--strict", "--json"], {
       input: weldedPlate, encoding: "utf8",
@@ -768,10 +782,8 @@ section(flange, 0.0)
   assert.equal(mcpResponses[1].result.tools.length, 4);
   assert.equal(mcpResponses[1].result.tools[0].inputSchema.properties.part.type, "string");
   const inspectTool = mcpResponses[1].result.tools.find((t) => t.name === "inspect");
-  assert.ok(
-    inspectTool.inputSchema.properties.topic.enum.includes("normals"),
-    `inspect topic enum must advertise normals: ${JSON.stringify(inspectTool.inputSchema.properties.topic.enum)}`
-  );
+  assert.deepEqual(inspectTool.inputSchema.properties.topic.enum,
+    ["deform", "curves", "uv", "normals", "remesh", "scene", "animation", "all"]);
   for (let i = 2; i <= 9; i++) {
     assert.equal(
       mcpResponses[i].result.isError,
@@ -870,7 +882,7 @@ section(flange, 0.0)
   const w3 = wasmParity[3].result.content[0].text;
   assert.match(w3, /^OK checkpoint 'parity' saved \(parts=\d+, rev=r\d+\)$/, `checkpoint text must name the revision, got:\n${w3}`);
 
-  const nativeMcp = join(ROOT, "target", "release", "sculta-mcp");
+  const nativeMcp = join(ROOT, "target", "release", windows ? "sculta-mcp.exe" : "sculta-mcp");
   if (existsSync(nativeMcp)) {
     const nativeParity = await runMcpServer(nativeMcp, []);
     const n1 = nativeParity[1].result.content[0].text;
@@ -1101,14 +1113,27 @@ section(flange, 0.0)
   const outsideDir = join(tmp, "outside");
   mkdirSync(rootDir, { recursive: true });
   mkdirSync(outsideDir, { recursive: true });
-  symlinkSync(outsideDir, join(rootDir, "link"));
-  symlinkSync(join(outsideDir, "dangling-target.stl"), join(rootDir, "dangling.stl"));
+  const dirLink = windows ? "junction" : "dir";
+  symlinkSync(outsideDir, join(rootDir, "link"), dirLink);
+  let danglingPath = join(rootDir, "dangling.stl");
+  let danglingTarget = join(outsideDir, "dangling-target.stl");
+  try {
+    symlinkSync(danglingTarget, danglingPath, "file");
+  } catch (error) {
+    if (!windows || error.code !== "EPERM") throw error;
+    // Without Windows symlink privileges, test a missing parent through a dangling junction.
+    const missingDir = join(outsideDir, "missing");
+    const junction = join(rootDir, "dangling");
+    symlinkSync(missingDir, junction, "junction");
+    danglingPath = join(junction, "target.stl");
+    danglingTarget = join(missingDir, "target.stl");
+  }
   const rootReqs = [
     { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "eval", arguments: { code: "r = box(1,1,1)", out: [join(rootDir, "in.stl"), join(outsideDir, "out.stl")] } } },
     { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "export", arguments: { path: join(rootDir, "link", "via-link.stl") } } },
     { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "export", arguments: { path: join(rootDir, "..", "outside", "dotdot.stl") } } },
     { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "eval", arguments: { code: `l = load("${join(outsideDir, "t.obj")}")` } } },
-    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "export", arguments: { path: join(rootDir, "dangling.stl") } } },
+    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "export", arguments: { path: danglingPath } } },
     { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "export", arguments: { paths: [join(rootDir, "nested", "ok.glb")] } } },
   ];
   const rootResponses = await new Promise((resolve, reject) => {
@@ -1133,25 +1158,24 @@ section(flange, 0.0)
   }
   assert.equal(existsSync(join(rootDir, "in.stl")), false, "mixed in/out request must write nothing");
   assert.equal(existsSync(join(outsideDir, "via-link.stl")), false);
-  assert.equal(existsSync(join(outsideDir, "dangling-target.stl")), false);
+  assert.equal(existsSync(danglingTarget), false);
   assert.equal(rootResponses[5].result.isError, true); // scene empty after refused eval, but path accepted
   assert.ok(rootResponses[5].result.content[0].text.includes("no parts"), rootResponses[5].result.content[0].text);
-  // A .blend goes where the root check said it would: root/deep links to root/x/y/z, so
-  // root/deep/../../newdir is root/x/newdir on disk, not tmp/newdir as read on paper.
-  // A stand-in Blender writes the file named in save_as_mainfile.
-  mkdirSync(join(rootDir, "x", "y", "z"), { recursive: true });
-  symlinkSync(join(rootDir, "x", "y", "z"), join(rootDir, "deep"));
-  const fakeBlender = join(tmp, "fake-blender.cjs");
-  writeFileSync(
-    fakeBlender,
-    "#!/usr/bin/env node\nconst m = process.argv.at(-1).match(/save_as_mainfile\\(filepath=(\".*\")\\)/);\nrequire(\"fs\").writeFileSync(JSON.parse(m[1]), \"BLEND\");\n",
-    { mode: 0o755 }
-  );
-  const fakeBrokenBlender = join(__dirname, "fixtures", "blender-python-error.sh");
+  // POSIX follows deep before applying "..". Windows normalizes ".." first,
+  // so deep/../.. escapes to tmp there. Keep the unnormalized paths for MCP.
+  const deepTarget = join(rootDir, "x", "y", "z");
+  mkdirSync(deepTarget, { recursive: true });
+  symlinkSync(deepTarget, join(rootDir, "deep"), dirLink);
+  const blendPath = rootDir + (windows ? "/deep/newdir/b.blend" : "/deep/../../newdir/b.blend");
+  const expectedBlend = join(windows ? deepTarget : join(rootDir, "x"), "newdir", "b.blend");
+  const escapePath = rootDir + (windows ? "/deep/../../escape.stl" : "/link/../escape.stl");
+
+  const { bin, preload } = fakeBlender(tmp);
+  const blendEnv = { ...process.env, BLENDER_BIN: bin, SCULTA_TEST_BLENDER_ERROR: "0" };
   const failedBlend = join(rootDir, "failed.blend");
-  const failedBlendRun = spawnSync(process.execPath, [join(ROOT, "bin", "sculta.mjs"), "eval", "--json", "--out", failedBlend], {
+  const failedBlendRun = spawnSync(process.execPath, [...preload, cli, "eval", "--json", "--out", failedBlend], {
     input: "p = box(1,1,1)\n",
-    env: { ...process.env, BLENDER_BIN: fakeBrokenBlender },
+    env: { ...blendEnv, SCULTA_TEST_BLENDER_ERROR: "1" },
     encoding: "utf-8",
   });
   assert.equal(failedBlendRun.status, 1, failedBlendRun.stdout);
@@ -1159,22 +1183,24 @@ section(flange, 0.0)
   assert.equal(existsSync(failedBlend), false);
   const blendReqs = [
     { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "eval", arguments: { code: "r = box(1,1,1)" } } },
-    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "export", arguments: { path: rootDir + "/deep/../../newdir/b.blend" } } },
-    // root/link/.. is tmp on disk, though it reads as root on paper.
-    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "export", arguments: { path: rootDir + "/link/../escape.stl" } } },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "export", arguments: { path: blendPath } } },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "export", arguments: { path: escapePath } } },
   ];
-  const blendRun = spawnSync(process.execPath, [join(ROOT, "bin", "sculta-mcp.mjs"), "--root", rootDir], {
+  const blendRun = spawnSync(process.execPath, [...preload, join(ROOT, "bin", "sculta-mcp.mjs"), "--root", rootDir], {
     input: blendReqs.map((r) => JSON.stringify(r)).join("\n") + "\n",
-    env: { ...process.env, BLENDER_BIN: fakeBlender },
+    env: blendEnv,
     encoding: "utf-8",
   });
+  assert.equal(blendRun.status, 0, blendRun.stderr);
   const [, blendResp, escapeResp] = blendRun.stdout.trim().split("\n").map((l) => JSON.parse(l));
   const blendText = blendResp.result.content[0].text;
   const escapeText = escapeResp.result.content[0].text;
+  assert.equal(blendResp.result.isError, false, blendText);
+  assert.equal(escapeResp.result.isError, true, escapeText);
   assert.ok(escapeText.includes("outside the allowed --root"), escapeText);
   assert.equal(existsSync(join(tmp, "escape.stl")), false, escapeText);
   assert.equal(existsSync(join(tmp, "newdir")), false, `.blend export left the root: ${blendText}`);
-  assert.ok(existsSync(join(rootDir, "x", "newdir", "b.blend")), blendText);
+  assert.equal(readFileSync(expectedBlend, "utf8"), "BLEND", blendText);
   // Started from a folder outside the root, as an MCP client does, a relative path lands in the
   // root (the same as native); the journal stays where --log asked for it.
   const relReqs = [

@@ -4,7 +4,7 @@
 // tarball's own `bin/sculta.mjs` on every ```sculta block in SKILL.md plus the
 // list-of-mesh forms SKILL.md documents.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -29,15 +29,18 @@ function fencedBlocks(markdown, lang) {
 
 try {
   // 1. Pack exactly what `npm publish` would ship, and unpack it.
+  // npm.cmd needs a shell on Windows. Keep the temporary path out of the
+  // command line so spaces and shell metacharacters survive unchanged.
   const tarball = process.env.SCULTA_TARBALL || join(tmp,
-    execFileSync("npm", ["pack", "--silent", "--pack-destination", tmp], {
+    execSync("npm pack --silent", {
       cwd: ROOT,
       encoding: "utf8",
-      shell: process.platform === "win32",
+      env: { ...process.env, npm_config_pack_destination: tmp },
     }).trim()
   );
   execFileSync("tar", ["-xzf", tarball, "-C", tmp]);
   const pkgDir = join(tmp, "package");
+  assert.ok(readFileSync(join(pkgDir, "bin", "blend-import.py")).length > 0, "missing Blender importer");
 
   // 2. The packed version, the CLI's reported version, and Cargo.toml must agree.
   const pkgVersion = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")).version;

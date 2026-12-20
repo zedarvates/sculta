@@ -21,7 +21,7 @@ const commandUsage = new Map([
   ["lint", `sculta lint ${scriptUsage}`],
   ["render", `sculta render ${scriptOptions} (--out|-o|--render) PNG [--draw SVG] ${previewOptions} [file|-]`],
   ["draw", `sculta draw ${scriptOptions} (--out|-o|--draw) SVG [--render PNG] ${previewOptions} [file|-]`],
-  ["spec", "sculta spec [--dialect|-d pipe|compact] [--topic|-t TOPIC | TOPIC] [--gbnf]"],
+  ["spec", "sculta spec [--dialect|-d pipe|compact] [--topic|-t TOPIC | TOPIC] [--all] [--gbnf]"],
   ["mcp", "sculta mcp [--root DIR]... [--log FILE]"],
   ["version", "sculta version | sculta --version | sculta -V"],
 ]);
@@ -45,7 +45,7 @@ function printHelp() {
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
       `  sculta eval --scene --out scene.glb --render preview.png scene.sculta\n` +
-      `  sculta spec --topic deform   # also: curves, uv, remesh, scene\n\n` +
+      `  sculta spec --topic deform   # also: curves, uv, remesh, scene, animation, all\n\n` +
       `EXIT CODES:\n` +
       `  0  Success\n` +
       `  1  Script, I/O, or export error\n` +
@@ -121,13 +121,16 @@ async function main() {
   if (cmd === "spec") {
     let dialect = "pipe";
     let gbnf = false;
+    let all = false;
     let topic = null;
     for (let i = 1; i < args.length; i++) {
       const a = args[i];
       if (a === "--dialect" || a === "-d") {
         dialect = requireVal(args, i++, a, "value (pipe|compact)");
       } else if (a === "--topic" || a === "-t") {
-        topic = requireVal(args, i++, a, "value (deform|curves|uv|remesh|scene)");
+        topic = requireVal(args, i++, a, "value (deform|curves|uv|remesh|scene|animation|all)");
+      } else if (a === "--all" || a === "--full") {
+        all = true;
       } else if (a === "--gbnf") {
         gbnf = true;
       } else if (a.startsWith("-")) {
@@ -137,6 +140,10 @@ async function main() {
       } else {
         usageErr(`unexpected argument '${a}' for 'sculta spec'. Run 'sculta --help'.`);
       }
+    }
+    if (all) {
+      if (topic !== null || gbnf) usageErr("`sculta spec --all` cannot be combined with --topic or --gbnf");
+      topic = "all";
     }
     try {
       const out = topic !== null ? engine.specTopic(topic) : engine.spec({ dialect, gbnf });

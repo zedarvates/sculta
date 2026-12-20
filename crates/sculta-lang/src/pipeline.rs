@@ -628,6 +628,10 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "clearance" | "section" => 2,
         "features" | "facts" => 1,
         "checkpoint" | "rollback" | "del" | "remove" | "units" | "unit" => 1,
+        "scene" | "timeline" => 3,
+        "action" => 2,
+        "keyframe" => 5,
+        "fcurve" => 4,
         "undo" => 0,
         "box" => 3,
         "cyl" | "cylinder" | "prism" => 4,
@@ -769,6 +773,11 @@ const CALL_NAMES: &[&str] = &[
     "undo",
     "units",
     "unit",
+    "scene",
+    "timeline",
+    "action",
+    "keyframe",
+    "fcurve",
     "del",
     "remove",
     "group",
@@ -949,6 +958,15 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
             "name",
         ],
         "units" | "unit" => &["name", "unit"],
+        "scene" | "timeline" => &["fps", "frame_start", "frame_end", "start", "end", "frame_range"],
+        "action" => &["name", "loop", "looped"],
+        "keyframe" => &[
+            "action", "target", "path", "channel", "property", "frame", "time", "value",
+            "interp", "interpolation",
+        ],
+        "fcurve" => &[
+            "action", "target", "path", "channel", "property", "keys", "interp", "interpolation",
+        ],
         "undo" => &[],
         "box" => &["sx", "x", "w", "width", "sy", "y", "d", "depth", "sz", "z", "h", "height", "rot", "rotate", "at", "center", "z0"],
         "cyl" | "cylinder" | "prism" => &["r", "radius", "h", "height", "len", "length", "segs", "segments", "sides", "axis", "rot", "rotate", "at", "center", "z0"],
@@ -2476,6 +2494,192 @@ impl<'a> Parser<'a> {
                 }
                 return Ok(Val::Bool(true));
             }
+            "scene" | "timeline" => {
+                let cur = self.scene.timeline();
+                let fps = kw
+                    .get("fps")
+                    .or_else(|| pos.first())
+                    .map(|v| v.as_num(&ctx))
+                    .transpose()?
+                    .unwrap_or(cur.fps);
+                let mut start = kw
+                    .get("frame_start")
+                    .or_else(|| kw.get("start"))
+                    .or_else(|| pos.get(1))
+                    .map(|v| v.as_num(&ctx))
+                    .transpose()?
+                    .unwrap_or(cur.frame_start);
+                let mut end = kw
+                    .get("frame_end")
+                    .or_else(|| kw.get("end"))
+                    .or_else(|| pos.get(2))
+                    .map(|v| v.as_num(&ctx))
+                    .transpose()?
+                    .unwrap_or(cur.frame_end);
+                if let Some(range) = kw.get("frame_range") {
+                    match range {
+                        Val::List(items) if items.len() == 2 => {
+                            start = items[0].as_num(&ctx)?;
+                            end = items[1].as_num(&ctx)?;
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{ctx}: frame_range must be (frame_start, frame_end)"
+                            ))
+                        }
+                    }
+                }
+                self.scene
+                    .set_timeline(fps, start, end)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Bool(true));
+            }
+            "action" => {
+                let name = pos
+                    .first()
+                    .or_else(|| kw.get("name"))
+                    .ok_or(format!(
+                        "{ctx}: missing action name (e.g. action(\"Idle\", loop=true))"
+                    ))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let loop_val = kw
+                    .get("loop")
+                    .or_else(|| kw.get("looped"))
+                    .or_else(|| pos.get(1));
+                let looped = loop_val.map(|v| v.as_bool(&ctx)).transpose()?;
+                self.scene
+                    .define_action(&name, looped)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Str(name));
+            }
+            "keyframe" => {
+                let action = pos
+                    .first()
+                    .or_else(|| kw.get("action"))
+                    .ok_or(format!("{ctx}: missing action name"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let target = pos
+                    .get(1)
+                    .or_else(|| kw.get("target"))
+                    .ok_or(format!("{ctx}: missing target node/part name"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let path_s = pos
+                    .get(2)
+                    .or_else(|| kw.get("path"))
+                    .or_else(|| kw.get("channel"))
+                    .or_else(|| kw.get("property"))
+                    .ok_or(format!(
+                        "{ctx}: missing path (location, rotation_euler or scale)"
+                    ))?
+                    .as_str(&ctx)?;
+                let path = sculta_core::AnimPath::parse(path_s)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                let frame = pos
+                    .get(3)
+                    .or_else(|| kw.get("frame"))
+                    .or_else(|| kw.get("time"))
+                    .ok_or(format!("{ctx}: missing frame"))?
+                    .as_num(&ctx)?;
+                let value = pos
+                    .get(4)
+                    .or_else(|| kw.get("value"))
+                    .ok_or(format!("{ctx}: missing value=(x, y, z)"))?
+                    .as_vec3(&ctx)?;
+                let interp = kw
+                    .get("interp")
+                    .or_else(|| kw.get("interpolation"))
+                    .map(|v| sculta_core::Interpolation::parse(v.as_str(&ctx)?))
+                    .transpose()
+                    .map_err(|e| format!("{ctx}: {e}"))?
+                    .unwrap_or(sculta_core::Interpolation::Bezier);
+                self.scene
+                    .set_keyframe(
+                        &action,
+                        &target,
+                        path,
+                        frame,
+                        [value.x, value.y, value.z],
+                        interp,
+                    )
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Bool(true));
+            }
+            "fcurve" => {
+                let action = pos
+                    .first()
+                    .or_else(|| kw.get("action"))
+                    .ok_or(format!("{ctx}: missing action name"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let target = pos
+                    .get(1)
+                    .or_else(|| kw.get("target"))
+                    .ok_or(format!("{ctx}: missing target node/part name"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let path_s = pos
+                    .get(2)
+                    .or_else(|| kw.get("path"))
+                    .or_else(|| kw.get("channel"))
+                    .or_else(|| kw.get("property"))
+                    .ok_or(format!(
+                        "{ctx}: missing path (location, rotation_euler or scale)"
+                    ))?
+                    .as_str(&ctx)?;
+                let path = sculta_core::AnimPath::parse(path_s)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                let keys_val = pos
+                    .get(3)
+                    .or_else(|| kw.get("keys"))
+                    .ok_or(format!("{ctx}: missing keys=[(frame, x, y, z), ...]"))?;
+                let Val::List(items) = keys_val else {
+                    return Err(format!(
+                        "{ctx}: keys must be a list of (frame, x, y, z) tuples"
+                    ));
+                };
+                let interp = kw
+                    .get("interp")
+                    .or_else(|| kw.get("interpolation"))
+                    .map(|v| sculta_core::Interpolation::parse(v.as_str(&ctx)?))
+                    .transpose()
+                    .map_err(|e| format!("{ctx}: {e}"))?
+                    .unwrap_or(sculta_core::Interpolation::Bezier);
+                let mut keys = Vec::with_capacity(items.len());
+                for (i, item) in items.iter().enumerate() {
+                    let (frame, value) = match item {
+                        Val::List(v) if v.len() == 4 => {
+                            let f = v[0].as_num(&ctx)?;
+                            let x = v[1].as_num(&ctx)?;
+                            let y = v[2].as_num(&ctx)?;
+                            let z = v[3].as_num(&ctx)?;
+                            (f, [x, y, z])
+                        }
+                        Val::List(v) if v.len() == 2 => {
+                            let f = v[0].as_num(&ctx)?;
+                            let p = v[1].as_vec3(&ctx)?;
+                            (f, [p.x, p.y, p.z])
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{ctx}: keys[{i}] must be (frame, x, y, z) or (frame, (x, y, z))"
+                            ))
+                        }
+                    };
+                    keys.push(sculta_core::Keyframe {
+                        frame,
+                        value,
+                        interp,
+                    });
+                }
+                self.scene
+                    .set_fcurve(&action, &target, path, keys, false)
+                    .map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::Bool(true));
+            }
+
             "units" | "unit" => {
                 let name = pos
                     .first()

@@ -4,7 +4,7 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdir, realpath, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -20,11 +20,12 @@ export async function writeBlendFromGlbBytes(glbBytes, outPath) {
   const absOut = join(await realpath(dirname(outPath)), basename(outPath));
 
   const tmpGlb = join(tmpdir(), `sculta_blend_bridge_${process.pid}_${++seq}.glb`);
+  const importer = await readFile(new URL("./blend-import.py", import.meta.url), "utf8");
   await writeFile(tmpGlb, glbBytes);
 
   const py =
-    `import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); ` +
-    `bpy.ops.import_scene.gltf(filepath=${JSON.stringify(tmpGlb)}); ` +
+    importer + "\n" +
+    `import_sculta_glb(${JSON.stringify(tmpGlb)})\n` +
     `bpy.ops.wm.save_as_mainfile(filepath=${JSON.stringify(absOut)})`;
 
   const envBin = process.env.BLENDER_BIN?.trim();

@@ -676,6 +676,13 @@ pub struct DeduplicatedScene<'a> {
 
 /// Deduplicate scene nodes in O(N * V) by structural signature + exact TRS recovery.
 pub fn deduplicate_scene_nodes<'a>(nodes: &[SceneExportNode<'a>]) -> DeduplicatedScene<'a> {
+    deduplicate_preserving_origins(nodes, &Default::default())
+}
+
+pub(crate) fn deduplicate_preserving_origins<'a>(
+    nodes: &[SceneExportNode<'a>],
+    animated: &std::collections::BTreeSet<&str>,
+) -> DeduplicatedScene<'a> {
     struct ProtoEntry<'a> {
         proto_idx: usize,
         mesh: &'a Arc<PolyMesh>,
@@ -704,6 +711,21 @@ pub fn deduplicate_scene_nodes<'a>(nodes: &[SceneExportNode<'a>]) -> Deduplicate
         if let Some(&proto_idx) = ptr_to_proto.get(&ptr) {
             stats.ptr_hits += 1;
             stats.deduplicated_instances += 1;
+            instances.push(DedupInstance {
+                name: node.name,
+                group: node.group,
+                proto_idx,
+                trs: node.trs,
+            });
+            continue;
+        }
+
+        // A recovered transform can move the pivot of an animated node. Sharing an
+        // identical Arc above is safe because it leaves the authored TRS alone.
+        if animated.contains(node.name) {
+            let proto_idx = prototypes.len();
+            prototypes.push(node.mesh);
+            ptr_to_proto.insert(ptr, proto_idx);
             instances.push(DedupInstance {
                 name: node.name,
                 group: node.group,

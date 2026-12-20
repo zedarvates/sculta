@@ -2,6 +2,8 @@
 
 Authoritative specification for Sculta's two modeling dialects, semantic selectors, progressive topic extensions, unit system, and import/export formats (`v0.4.7`). For the exact live compiled prompt text, run `sculta spec` or `npx sculta-3d spec`.
 
+For the complete current language surface (syntax, primitives, operators, scene controls, animation, progressive topics, interfaces and planned extensions), run `sculta spec --all` or read [language-scope.md](language-scope.md).
+
 ## Coordinate system and evaluation rules
 
 - **Axes**: Right-handed Z-up internally. `glTF` (`.glb`) export automatically converts to Y-up (`[x, z, -y]`).
@@ -195,9 +197,23 @@ Sculta exports `.3mf` for slicers. To load the geometry back into Sculta at the 
 | UV coordinates (`TEXCOORD_0`) | Yes | Yes | Imported UVs are kept, with the `KHR_texture_transform` of the material's images applied to them; `\| unwrap(...)` replaces them with new LSCM UVs. |
 | Normals (`NORMAL`) & tangents (`TANGENT`) | Dropped | Recomputed on export | By default, angle-weighted normals smooth edges under 35 degrees. Use `\| smooth(angle)` or `\| flat()` on a part. A standalone `smooth(...)` or `flat()` sets the scene default. Primitives with UVs get tangents, including those with imported UVs. Use `\| unwrap(...)` or `\| tangents(...)` to generate them. |
 | Vertex colors (`COLOR_0`) | Yes | Yes, for parts that have them | `\| vcolor(...)` paints per-corner colors. Moving, rotating, scaling, `smooth()`, `mirror()`, `decimate()` and booleans (`add`, `cut`, `intersect`) preserve them. Booleans interpolate colors on split faces. Faces from an unpainted part keep their material color. |
-| Skeletons, skin weights (`JOINTS_0`/`WEIGHTS_0`), morph targets, animations, cameras & lights | Dropped | Not exported | Handled downstream in Blender or dedicated companion tools. |
+| Skeletons, skin weights (`JOINTS_0`/`WEIGHTS_0`), morph targets, animations, cameras & lights | Dropped for `load()` single-mesh import; preserved by `load_scene()` rig passthrough when the source GLB contains skins, `JOINTS_0`/`WEIGHTS_0`, morph targets or animations | Rig passthrough scene export: source GLB returned unchanged if imported parts are untouched, or newly authored static Sculta parts appended. Editing rigged/animated geometry or single-part export of rig data is not yet supported. Cameras & lights remain unsupported. | Phase 1 (v0.4.8-dev): skeletons, skin weights, morph targets and animations survive an untouched `load_scene()` -> `--scene`/`scene: true` GLB round trip and can be combined with new static Sculta parts. Downstream Blender/Godot/BoneDry tools remain required for rig animation authoring until later phases. |
 
 Import safety budgets (`crates/sculta-core/src/import.rs`): 32 MB max file size, 200,000 faces per import, 4,096 mesh instances, and 16,384 node visits.
+
+### GLB rig passthrough (Phase 1, v0.4.8-dev)
+
+See also [Sculta animation and model language](animation-and-rigging-language.md) for the Blender-inspired vocabulary (scene timeline, actions, F-curves/keyframes; planned shape keys, armature/bones and vertex groups).
+
+When a scene is imported with `load_scene()` / `import_glb_scene` from a GLB that contains `skins`, `JOINTS_0`/`WEIGHTS_0`, morph targets (`primitives[].targets`) or `animations`, Sculta keeps the source glTF document as a passthrough source. Exporting the scene (`--scene` or MCP/DSL `scene: true`) returns the original GLB unchanged when every imported part is untouched. Adding new static Sculta parts appends their meshes and nodes to the source document while preserving skeletons, skin weights, morph targets and animations.
+
+The passthrough is intentionally strict so rig data is never silently dropped:
+
+- imported rigged parts must remain in metres (`units("m")`, the default) with the source Y-up convention;
+- scene pivot must stay `origin` and explicit `inst(...)` instances are not supported in passthrough mode;
+- modifying, removing or regrouping an imported rigged/animated part, or changing an ancestor pivot, raises a `rigged GLB passthrough` error on export. New static parts join the active scene.
+- single-part export and `load()` mesh import do not carry rig data yet;
+- Blender/Godot/3DGen Studio assets can be transported through Sculta and combined with static Sculta geometry; full editing/authoring of skeletons, weights, morph targets and animation clips remains the next Sculta milestone.
 
 Sculta-Pipe allows 512 items per `range()`, 8,192 comprehension steps and 2,048 macro calls per evaluation. The default statement limit is 4,096 (1,024 on the server). Macro calls can nest 16 deep. The parser allows 128 levels, or about 63 nested brackets or calls.
 

@@ -4,7 +4,9 @@ RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY bin/blend-import.py ./bin/blend-import.py
 COPY grammar ./grammar
+COPY docs/reference/language-scope.md ./docs/reference/language-scope.md
 RUN RUSTFLAGS="--remap-path-prefix=/root=/home -C target-feature=+crt-static" \
     cargo build --locked --profile static-release -p sculta-server -p sculta-cli
 

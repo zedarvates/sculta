@@ -161,6 +161,16 @@ pub fn add_glb_provenance_with_decals(
     node_extras: &[(&str, serde_json::Value)],
     asset_decals: &[serde_json::Value],
 ) -> Result<Vec<u8>, String> {
+    add_scene_provenance(glb, unit, node_extras, asset_decals, None)
+}
+
+pub(crate) fn add_scene_provenance(
+    glb: &[u8],
+    unit: Unit,
+    node_extras: &[(&str, serde_json::Value)],
+    asset_decals: &[serde_json::Value],
+    timeline: Option<crate::SceneTimeline>,
+) -> Result<Vec<u8>, String> {
     patch_glb_json(glb, |root| {
         let asset = &mut root["asset"];
         asset["generator"] = serde_json::json!(concat!("sculta-core ", env!("CARGO_PKG_VERSION")));
@@ -169,6 +179,12 @@ pub fn add_glb_provenance_with_decals(
         }
         asset["extras"]["sculta_unit"] = serde_json::json!(unit.symbol());
         asset["extras"]["sculta_version"] = serde_json::json!(env!("CARGO_PKG_VERSION"));
+        // glTF samplers store seconds, not the playback range or the authored frame rate.
+        if let Some(t) = timeline {
+            asset["extras"]["sculta_timeline"] = serde_json::json!({
+                "fps": t.fps, "frame_start": t.frame_start, "frame_end": t.frame_end,
+            });
+        }
         if !asset_decals.is_empty() {
             asset["extras"]["sculta_decals"] = serde_json::json!(asset_decals);
         }
