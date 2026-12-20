@@ -69,7 +69,10 @@ fn thin_result_suppression_is_reported() {
 fn best_effort_fallback_is_reported() {
     let a = make_sphere(1.0, 24, 12, 1);
     let mut b = make_sphere(1.0, 24, 12, 2);
-    b.translate(Vec3::new(1e-6, 0.0, 1e-6));
+    // With portable sphere sampling, 1e-6 keeps the original candidate.
+    // Here a perturbation strictly reduces the bad-edge count without reaching zero.
+    let offset = 1.1e-6;
+    b.translate(Vec3::new(offset, 0.0, offset));
     let (_, r) = run(&a, &b, BoolOp::Difference);
     assert_eq!(kinds(&r), vec![ToolNudgeKind::BestEffort]);
     assert_displacement_in_range(&r, 1.0);
