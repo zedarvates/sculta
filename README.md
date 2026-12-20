@@ -6,6 +6,18 @@
   <img src="assets/readme_hero.png" alt="Sculta — Pure-Rust Rewrite of Headless Blender for AI Agents" width="100%" />
 </p>
 
+## Three-agent benchmarks in this fork
+
+With the same compact client, the hub cut estimated cloud cost by **27.91%** when adding a wing animation to Astror and **19.98%** when resizing an adaptive bridge. Direct and hub GLB exports matched byte for byte.
+
+[![Estimated costs per trio for Astror and the bridge](docs/compact-benchmarks/compact.svg)](docs/compact-benchmarks/README.md)
+
+Each task used one trio per route on a local development build. The first hub export took longer on both tasks. These measurements cover agent orchestration separately from the Blender comparison below.
+
+[Method and results](docs/compact-benchmarks/README.md) · [Rapport en français](docs/compact-benchmarks/README.fr.md) · [Aggregate data](docs/compact-benchmarks/results.json)
+
+## Sculta and Blender
+
 Sculta replaces headless Blender's 3D mesh modeling, boolean, and studio-preview workflow for AI agents with a single pure-Rust binary—trading the 953 MB desktop stack and brittle `bpy` scripting for a compact declarative pipe language (`Sculta-Pipe`), semantic edge/face selectors, strict-by-default manifold CSG booleans, transactional snapshots, and a built-in zero-GPU studio renderer.
 
 | Metric | Stock Headless Blender 5.3 (`bpy`) | **Sculta** | Improvement |

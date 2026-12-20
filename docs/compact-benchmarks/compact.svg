@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="434" viewBox="0 0 1000 434" font-family="Arial, Helvetica, sans-serif">
+<title>Estimated cost of three parallel agents using compact context</title>
+<rect width="1000" height="434" rx="18" fill="#101d32"/>
+<text x="36" y="44" fill="#83e3d1" font-size="16" font-weight="700">SCULTA    /    THREE AGENTS IN PARALLEL</text>
+<text x="36" y="88" fill="#e9f4fd" font-size="34" font-weight="700">Estimated cloud cost per task</text>
+<text x="36" y="120" fill="#b8cce1" font-size="19" font-weight="400">Same compact client   ·   USD per trio   ·   One run per route</text>
+<text x="36" y="192" fill="#e9f4fd" font-size="25" font-weight="700">Astror</text>
+<text x="36" y="222" fill="#83e3d1" font-size="19" font-weight="400">27.91% less</text>
+<text x="219" y="183" fill="#e9f4fd" font-size="20" font-weight="400">Direct</text>
+<rect x="310" y="163" width="500" height="25" rx="5" fill="#9db4d4"/>
+<text x="831" y="183" fill="#9db4d4" font-size="21" font-weight="700">$0.017168</text>
+<text x="219" y="225" fill="#e9f4fd" font-size="20" font-weight="400">Hub</text>
+<rect x="310" y="205" width="360" height="25" rx="5" fill="#59dcc4"/>
+<text x="831" y="225" fill="#59dcc4" font-size="21" font-weight="700">$0.012376</text>
+<text x="36" y="314" fill="#e9f4fd" font-size="25" font-weight="700">Bridge</text>
+<text x="36" y="344" fill="#83e3d1" font-size="19" font-weight="400">19.98% less</text>
+<text x="219" y="305" fill="#e9f4fd" font-size="20" font-weight="400">Direct</text>
+<rect x="310" y="285" width="205" height="25" rx="5" fill="#9db4d4"/>
+<text x="831" y="305" fill="#9db4d4" font-size="21" font-weight="700">$0.007048</text>
+<text x="219" y="347" fill="#e9f4fd" font-size="20" font-weight="400">Hub</text>
+<rect x="310" y="327" width="164" height="25" rx="5" fill="#59dcc4"/>
+<text x="831" y="347" fill="#59dcc4" font-size="21" font-weight="700">$0.005640</text>
+<text x="36" y="405" fill="#b8cce1" font-size="18" font-weight="400">Direct sends complete values. The hub reconstructs derived values locally.</text>
+</svg>

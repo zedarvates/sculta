@@ -1,0 +1,129 @@
+{
+  "date": "2026-12-20",
+  "model": "gpt-6.3-astra",
+  "usd_per_million": {
+    "input": 8,
+    "cached": 0.4,
+    "output": 40
+  },
+  "tasks": {
+    "Astror": {
+      "runs": {
+        "native": {
+          "input": 88445,
+          "cached": 26496,
+          "output": 268,
+          "wall_ms": 8181,
+          "overlap_ms": 3605
+        },
+        "control": {
+          "input": 596,
+          "cached": 0,
+          "output": 310,
+          "wall_ms": 5620,
+          "overlap_ms": 2843
+        },
+        "hub": {
+          "input": 582,
+          "cached": 0,
+          "output": 193,
+          "wall_ms": 5183,
+          "overlap_ms": 2206
+        }
+      },
+      "local_ms": [
+        {
+          "direct": 69.619,
+          "miss": 132.936,
+          "hit": 39.827
+        },
+        {
+          "miss": 137.584,
+          "direct": 72.43,
+          "hit": 36.476
+        },
+        {
+          "direct": 70.883,
+          "miss": 131.967,
+          "hit": 36.688
+        },
+        {
+          "miss": 140.853,
+          "direct": 72.786,
+          "hit": 33.987
+        },
+        {
+          "direct": 68.118,
+          "miss": 143.768,
+          "hit": 35.367
+        },
+        {
+          "miss": 127.13,
+          "direct": 65.589,
+          "hit": 35.358
+        }
+      ],
+      "glb_sha256": [
+        "a8b09e6ecaeaab3c8ba4c0e2e8c9bfb0c794d5d8b4b45802416e163d27270c32"
+      ]
+    },
+    "Bridge": {
+      "runs": {
+        "native": {
+          "input": 88234,
+          "cached": 81408,
+          "output": 75,
+          "wall_ms": 5005,
+          "overlap_ms": 2996
+        },
+        "control": {
+          "input": 361,
+          "cached": 0,
+          "output": 104,
+          "wall_ms": 3106,
+          "overlap_ms": 2591
+        },
+        "hub": {
+          "input": 345,
+          "cached": 0,
+          "output": 72,
+          "wall_ms": 3174,
+          "overlap_ms": 2325
+        }
+      },
+      "local_ms": [
+        {
+          "direct": 184.572,
+          "hub": 176.674
+        },
+        {
+          "hub": 239.225,
+          "direct": 199.836
+        },
+        {
+          "direct": 218.288,
+          "hub": 195.947
+        },
+        {
+          "hub": 224.807,
+          "direct": 179.056
+        },
+        {
+          "direct": 174.274,
+          "hub": 181.405
+        },
+        {
+          "hub": 198.163,
+          "direct": 197.035
+        }
+      ],
+      "glb_sha256": [
+        "8bb5b179377c7a3f48cc17d0f63ac48dabd0cc0832d6beb0c829b6329ced9d39",
+        "36a6e13fe6b5b327db56240cc649f5a3360545e2fc38ec970d40cef127904ac8",
+        "e846f10854b2ef22421211f53eebd3216125be274bea131840b436edbae1cd19",
+        "36a6e13fe6b5b327db56240cc649f5a3360545e2fc38ec970d40cef127904ac8"
+      ]
+    }
+  },
+  "cli_sha256": "38a89eec357bbbca5709aab9fc896e69c4ee57b72e3fba33fd3aa93d024f4a61"
+}
