@@ -20,13 +20,13 @@ python examples/compact-benchmarks/replay.py --out sculta-replay
 [![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)
 
 <!-- sculta-replay:start -->
-[Actions run](https://github.com/zedarvates/sculta/actions/runs/50690207758) · Tested commit `1e8da21` · Six pairs per platform
+[Actions run](https://github.com/zedarvates/sculta/actions/runs/50747004584) · Tested commit `28a7bf8` · Six pairs per platform
 
 | Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Exact GLBs |
 |---|---|---:|---:|---:|---:|
-| Windows | Passed | 67.36 | 106.37 | 106.49 | 5/5 |
-| Linux | Passed | 39.49 | 74.37 | 73.31 | 5/5 |
-| macOS | Passed | 82.96 | 123.38 | 138.98 | 5/5 |
+| Windows | Passed | 88.66 | 134.63 | 133.79 | 5/5 |
+| Linux | Passed | 48.51 | 84.12 | 82.98 | 5/5 |
+| macOS | Passed | 49.26 | 75.83 | 75.82 | 5/5 |
 <!-- sculta-replay:end -->
 
 Each runner must reproduce **all five GLBs byte for byte** against [one pinned reference](examples/compact-benchmarks/portable.json). The four bridge hashes match the original Windows run. Astror has a new portable hash after stabilizing geometry math. [Previous results](https://github.com/zedarvates/sculta/actions/runs/50684566307) · [Method and artifacts](examples/compact-benchmarks/README.md#github-actions)
