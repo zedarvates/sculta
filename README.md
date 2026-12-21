@@ -32,6 +32,14 @@ Extrusion now separates cap patches that meet at a vertex. The boolean fallback 
 cargo test --locked --release -p sculta-core --test fuzz_invariants test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans -- --exact --nocapture
 ```
 
+### Windows debug performance for seed 56
+
+Seed 56 extrudes 179 faces inward on a threaded part. In three alternating runs per build on the same Windows machine, median time inside the unoptimized extrusion fell from **9.75 s to 3.51 s (64% less)**. Strict mode still rejects the same tool displacement before replacing the part.
+
+The engine uses a spatial index to find vertices near open edges. It also avoids repeating a plane split when the previous pass already evaluated the same candidates. The original projection, winding and overlap checks still apply.
+
+The Windows CI job times seeds 56 and 253 separately, then runs the full suite including all 300 chains. To measure seed 56 locally, use the PowerShell commands below with `SCULTA_FUZZ_FIRST` set to `"56"`.
+
 ### Windows debug regression for seed 253
 
 The extreme-argument test selects all 130 faces of a cylinder. Their normals cancel to floating-point precision. Sculta now detects the undefined direction before building a cutting tool. It returns a clear error and leaves the part unchanged. Supplying an explicit direction still moves the selected faces.

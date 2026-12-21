@@ -12,12 +12,17 @@ concurrency:
 
 jobs:
   windows-debug-fuzz:
-    name: Windows debug fuzz (including seed 253)
+    name: Windows debug fuzz (seeds 56 and 253)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Measure seed 56 alone with the default time limits
+        env:
+          SCULTA_FUZZ_FIRST: "56"
+          SCULTA_FUZZ_CHAINS: "1"
+        run: cargo test --locked -p sculta-core --test fuzz_invariants test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error -- --exact --nocapture
       - name: Measure seed 253 alone with the default time limits
         env:
           SCULTA_FUZZ_FIRST: "253"

@@ -2631,6 +2631,11 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
             .collect();
         cand.sort_unstable();
         cand.dedup();
+        // Vertices stay fixed during this pass. Only the faces are split.
+        // Query a conservative edge box, then keep the exact projection
+        // test and the existing (t, vertex id) sort for deterministic hits.
+        let index = (cand.len() > 64).then(|| PointBvh::build(&mesh.verts, &cand));
+        let mut nearby = Vec::new();
         let mut did_split = false;
         let n_faces = mesh.faces.len();
         for fi in 0..n_faces {
@@ -2652,7 +2657,14 @@ fn conform_touching_edges(mesh: &mut PolyMesh, fz: &Frozen) {
                 }
                 let tol_sq = 1e-18 * len_sq;
                 let mut hits: SmallVec<[(f64, usize); 4]> = SmallVec::new();
-                for &w in &cand {
+                let candidates = if let Some(tree) = &index {
+                    let bounds = Aabb { min: a.min(b), max: a.max(b) };
+                    tree.query_aabb(&bounds, 2.0 * tol_sq.sqrt(), &mut nearby);
+                    &nearby
+                } else {
+                    &cand
+                };
+                for &w in candidates {
                     if w == a_id || w == b_id || w == c_id {
                         continue;
                     }
@@ -5063,7 +5075,7 @@ fn boolean_op_owned_step(
 
     let prev_for_cert = restored_a.as_ref().unwrap_or(&a);
     let mut si = certify_from_operand(prev_for_cert, a_si_eff, &res, &prov);
-    if si == SiVerdict::Overlap {
+    if si == SiVerdict::Overlap && !prov.plane_retry_exhausted {
         ensure_a(&mut a, &mut restored_a, &saved, &res);
         if let Some(ref a_ref) = restored_a {
             if let Ok((alt, alt_prov)) = boolean_op_unchecked(a_ref, b, op, b_name, op_id, false) {
@@ -5114,7 +5126,7 @@ fn boolean_op_with_certs(
     }
     let (a_si, a_manifold) = known_a_certs.unwrap_or_else(|| a.certificates());
     let mut si = certify_from_operand(a, a_si, &res, &prov);
-    if si == SiVerdict::Overlap {
+    if si == SiVerdict::Overlap && !prov.plane_retry_exhausted {
         // The exact split left faces passing through each other (it proves its own triangles,
         // but cleanup of what it handed to the plane splitter can still fold): redo the boolean
         // with the plane splitter alone, and keep that unless it is proven bad as well.
@@ -5577,11 +5589,13 @@ fn boolean_op_unchecked_core(
         InteriorGrazing,
     }
 
-    let local_step =
+    let mut used_local_split = false;
+    let mut local_step =
         |a_ref: &PolyMesh, tool: &PolyMesh, wide: bool, arr: bool| -> Result<(LocalPatch, PreparedSplice), LocalFail> {
             let Some(lp) = LocalPatch::select(a_ref, tool, &nf_frame, wide) else {
                 return Err(LocalFail::CannotLocalize);
             };
+            used_local_split = true;
             let mut prep = PreparedCsgA::with_faces(a_ref, tool, &nf_frame, Some(&lp));
             prep.arrangement = arr;
             let (m, bad) = prep.run(tool, op, tag_str.as_deref(), op_id);
@@ -5604,7 +5618,7 @@ fn boolean_op_unchecked_core(
             }
         };
 
-    let local_attempt =
+    let mut local_attempt =
         |a_ref: &PolyMesh, tool: &PolyMesh| -> Result<(LocalPatch, PreparedSplice), LocalFail> {
             let first = local_step(a_ref, tool, false, arrangement);
             match first {
@@ -5646,7 +5660,7 @@ fn boolean_op_unchecked_core(
                                 rebuilt_from: lp.patch,
                                 old_sigs: Some(old_sigs),
                                 proof: Proof::GivenA,
-                                nudge: None,
+                                ..Default::default()
                             },
                             Some(saved),
                         )
@@ -5660,7 +5674,7 @@ fn boolean_op_unchecked_core(
                                 rebuilt_from: lp.patch,
                                 old_sigs: None,
                                 proof: Proof::GivenA,
-                                nudge: None,
+                                ..Default::default()
                             },
                             None,
                         )
@@ -5763,7 +5777,7 @@ fn boolean_op_unchecked_core(
                     rebuilt_from: lp.patch,
                     old_sigs: None,
                     proof: Proof::GivenA,
-                    nudge: None,
+                    ..Default::default()
                 };
                 if is_detached_union(&r) {
                     prov.nudge = nudge(&bp, k, ToolNudgeKind::Detached);
@@ -5840,6 +5854,11 @@ fn boolean_op_unchecked_core(
         }
     }
     let prov = Provenance {
+        // Local selection is independent of the splitter. If it never
+        // produced a patch and the exact global pass already fell back to
+        // planes, the second pass has no new candidate to offer.
+        // Intersections can also retry alternate box diagonals.
+        plane_retry_exhausted: op != BoolOp::Intersect && !used_local_split && !prep_a.arrangement,
         nudge: best_moved,
         ..Default::default()
     };
@@ -7399,6 +7418,9 @@ fn face_geom_signature(mesh: &PolyMesh, fi: usize) -> u128 {
 /// same vertex order), for [`certify_from_operand`].
 #[derive(Default)]
 pub(crate) struct Provenance {
+    /// An overlap retry with arrangement disabled would repeat exactly
+    /// the same global plane splits, including every tool perturbation.
+    plane_retry_exhausted: bool,
     /// Travels with the candidate until certification selects the final result.
     nudge: Option<ToolNudge>,
     /// The leading `kept_prefix` faces are copies of faces of A (0 = unknown).
@@ -7719,6 +7741,30 @@ fn self_intersection_pass(mesh: &PolyMesh, frame: Option<[Vec3; 3]>, budget: u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indexed_touching_edges_keep_nearby_hits_in_edge_order() {
+        let mut mesh = PolyMesh::new();
+        let mut triangle = |x: f64, y: f64| {
+            let a = mesh.add_vert(Vec3::new(x, y, 0.));
+            let b = mesh.add_vert(Vec3::new(x + 1., y, 0.));
+            let c = mesh.add_vert(Vec3::new(x, y + 1., 0.));
+            mesh.add_face(smallvec::smallvec![a, b, c], 1, None);
+        };
+        for i in 0..24 {
+            triangle(4. * i as f64, 0.);
+        }
+        // Two candidates just outside the unpadded box, in reverse order.
+        let far = mesh.add_vert(Vec3::new(0.75, -5e-10, 0.));
+        let near = mesh.add_vert(Vec3::new(0.25, -5e-10, 0.));
+        let tip = mesh.add_vert(Vec3::new(0.5, -1., 0.));
+        mesh.add_face(smallvec::smallvec![far, near, tip], 2, None);
+        conform_touching_edges(&mut mesh, &NO_FROZEN);
+        assert_eq!(mesh.faces.len(), 27);
+        for edge in [[0, near], [near, far], [far, 1]] {
+            assert!(mesh.faces.iter().any(|f| f.verts.starts_with(&edge)));
+        }
+    }
 
     #[test]
     fn repair_winding_preserves_corners_and_leaves_open_surfaces_alone() {
