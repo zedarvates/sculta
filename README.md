@@ -60,13 +60,13 @@ Remove-Item Env:SCULTA_FUZZ_FIRST, Env:SCULTA_FUZZ_CHAINS
 [![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)
 
 <!-- sculta-replay:start -->
-[Actions run](https://github.com/zedarvates/sculta/actions/runs/50762566441) · Tested commit `ce8e1e0` · Six pairs per platform
+[Actions run](https://github.com/zedarvates/sculta/actions/runs/50780616367) · Tested commit `da3c7e6` · Six pairs per platform
 
 | Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Exact GLBs |
 |---|---|---:|---:|---:|---:|
-| Windows | Passed | 83.57 | 130.40 | 131.46 | 5/5 |
-| Linux | Passed | 46.03 | 77.92 | 76.23 | 5/5 |
-| macOS | Passed | 129.24 | 180.08 | 180.77 | 5/5 |
+| Windows | Passed | 88.99 | 129.80 | 129.27 | 5/5 |
+| Linux | Passed | 39.85 | 66.02 | 65.71 | 5/5 |
+| macOS | Passed | 83.22 | 125.43 | 126.03 | 5/5 |
 
 The macOS replay used the Intel runner (`macos-15-intel`).
 <!-- sculta-replay:end -->
