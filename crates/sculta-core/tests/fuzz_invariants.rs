@@ -556,6 +556,27 @@ fn run_chain(seed: u64) -> Result<(), String> {
 }
 
 #[test]
+fn symmetric_extrusion_requires_a_direction_and_preserves_the_part() {
+    let mut scene = Scene::new();
+    scene.strict_manifold = true;
+    let at = Vec3::new(-0.7725302356245625, 0.3331285993943478, -0.6050412226911872);
+    scene.add_cyl("p", 0.8112388091133003, 1.6290190667946454, 128, at, 'x').unwrap();
+    let before = std::sync::Arc::clone(scene.get_part("p").unwrap());
+    let dist = 0.1295328774962129;
+    let err = scene.extrude("p", &FaceSelector::All, dist, None).unwrap_err();
+    assert!(err.to_string().contains("zero average normal"), "{err}");
+    assert!(std::sync::Arc::ptr_eq(&before, scene.get_part("p").unwrap()));
+
+    let inv = scene.extrude("p", &FaceSelector::All, dist, Some(Vec3::new(1., 0., 0.))).unwrap();
+    assert!(inv.is_valid_solid());
+    let after = scene.get_part("p").unwrap();
+    assert_eq!(before.verts.len(), after.verts.len());
+    for (a, b) in before.verts.iter().zip(&after.verts) {
+        assert!((*b - *a - Vec3::new(dist, 0., 0.)).len() < 1e-12);
+    }
+}
+
+#[test]
 fn test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error() {
     use std::sync::mpsc;
     use std::time::Duration;

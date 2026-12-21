@@ -34,7 +34,6 @@ pub fn extrude_faces(
     if sorted_selected.is_empty() {
         return Err("extrude: face selector matched 0 faces".into());
     }
-    let selected: HashSet<usize> = sorted_selected.iter().copied().collect();
     let avg_normal = if let Some(d) = dir {
         d.normalized()
     } else {
@@ -42,7 +41,11 @@ pub fn extrude_faces(
         for &fi in &sorted_selected {
             s += mesh.face_normal(fi);
         }
-        s.normalized()
+        // Apply Vec3::normalized's tolerance to the mean. On symmetric
+        // patches accumulated roundoff can otherwise invent a direction
+        // and trigger an expensive pocket cut. Keep one division per axis.
+        let length = s.len();
+        if length > 1e-15 * sorted_selected.len() as f64 { s / length } else { Vec3::ZERO }
     };
     if avg_normal.len_sq() < 1e-12 {
         return Err("extrude: selected faces have zero average normal".into());
@@ -56,6 +59,7 @@ pub fn extrude_faces(
         return Err(format!("extrude: distance must be non-zero (got {dist})"));
     }
 
+    let selected: HashSet<usize> = sorted_selected.iter().copied().collect();
     // Inward extrusion (offset against the selected faces' own normals) cannot be built by
     // stitching walls: they would fold back through the solid and the moved cap would pass
     // through it. It is a pocket: subtract the swept prism from the part instead.

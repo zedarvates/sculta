@@ -32,6 +32,21 @@ Extrusion now separates cap patches that meet at a vertex. The boolean fallback 
 cargo test --locked --release -p sculta-core --test fuzz_invariants test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans -- --exact --nocapture
 ```
 
+### Windows debug regression for seed 253
+
+The extreme-argument test selects all 130 faces of a cylinder. Their normals cancel to floating-point precision. Sculta now detects the undefined direction before building a cutting tool. It returns a clear error and leaves the part unchanged. Supplying an explicit direction still moves the selected faces.
+
+On the same Windows machine, the unoptimized chain went from exceeding the 20-second watchdog to **0.01 s**. The previous extrusion alone took 29.06 s in a diagnostic replay. The watchdog and the 25-second debug assertion are unchanged. [CI](https://github.com/zedarvates/sculta/actions/workflows/ci.yml) measures this seed separately on Windows, then runs the full fuzz suite with all 300 chains.
+
+To reproduce the isolated measurement in PowerShell, run this from the repository root in a fresh shell.
+
+```powershell
+$env:SCULTA_FUZZ_FIRST = "253"
+$env:SCULTA_FUZZ_CHAINS = "1"
+cargo test --locked -p sculta-core --test fuzz_invariants test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error -- --exact --nocapture
+Remove-Item Env:SCULTA_FUZZ_FIRST, Env:SCULTA_FUZZ_CHAINS
+```
+
 ## Native benchmarks across platforms
 
 [![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)

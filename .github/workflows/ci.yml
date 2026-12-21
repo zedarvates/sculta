@@ -11,6 +11,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  windows-debug-fuzz:
+    name: Windows debug fuzz (including seed 253)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Measure seed 253 alone with the default time limits
+        env:
+          SCULTA_FUZZ_FIRST: "253"
+          SCULTA_FUZZ_CHAINS: "1"
+        run: cargo test --locked -p sculta-core --test fuzz_invariants test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error -- --exact --nocapture
+      - name: Run unoptimized modeling and extreme argument tests
+        run: cargo test --locked -p sculta-core --test fuzz_invariants -- --test-threads=1 --show-output
+
   rust-tests:
     name: Rust tests
     runs-on: ubuntu-latest
