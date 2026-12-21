@@ -5827,11 +5827,131 @@ fn boolean_op_unchecked_core(
     if let Some((out, prov)) = detached_fallback {
         return Ok((out, prov, None));
     }
+    orient_closed_components(&mut best);
+    // Bound the extra self-split to the small-solid certification budget.
+    if op == BoolOp::Difference && !best.faces.is_empty() && a.faces.len() <= SI_CERTIFY_SMALL_FACES {
+        let inv = crate::invariants::MeshInvariants::compute(&best);
+        if inv.boundary_edges == 0 && inv.non_manifold_edges == 0 && !inv.consistent_winding {
+            if let Some(rebuilt) = retry_folded_difference(a, &nf_frame, b_ref, tag_str.as_deref(), op_id) {
+                // Rebuilt from the unperturbed operands. Leave certificates
+                // unset so the caller still runs its normal overlap checks.
+                return Ok((unnormalize(rebuilt), Provenance::default(), None));
+            }
+        }
+    }
     let prov = Provenance {
         nudge: best_moved,
         ..Default::default()
     };
     Ok((unnormalize(best), prov, None))
+}
+
+/// A folded operand can change inside/outside across a single triangle.
+/// Split it against itself before subtraction, using parity against the
+/// original surface to orient the fragments. Never recurse into retries.
+fn retry_folded_difference(
+    a: &PolyMesh,
+    frame: &NormFrame,
+    tool: &PolyMesh,
+    tag: Option<&str>,
+    op_id: u32,
+) -> Option<PolyMesh> {
+    let mut base = a.clone();
+    if frame.active {
+        for v in &mut base.verts {
+            *v = (*v - frame.center) * frame.inv_scale;
+        }
+    }
+    let mut split = PreparedCsgA::with_faces(&base, &base, &NormFrame::IDENTITY, None);
+    for arrangement in [true, false] {
+        split.arrangement = arrangement;
+        let (mut fragments, _) = split.run(&base, BoolOp::Union, None, op_id);
+        for fi in 0..fragments.faces.len() {
+            let probe = fragments.face_centroid(fi) + fragments.face_normal(fi) * PLANE_EPS;
+            if split.bvh_a.point_inside(&split.tris_a, probe) {
+                fragments.faces[fi].reverse_winding();
+            }
+        }
+        let mut retry = PreparedCsgA::with_faces(&fragments, tool, &NormFrame::IDENTITY, None);
+        let (mut rebuilt, _) = retry.run(tool, BoolOp::Difference, tag, op_id);
+        orient_closed_components(&mut rebuilt);
+        let inv = crate::invariants::MeshInvariants::compute(&rebuilt);
+        if inv.is_valid_solid() {
+            return Some(rebuilt);
+        }
+    }
+    None
+}
+
+/// On a last-resort CSG result, repair inconsistent winding without moving
+/// vertices. An edge traversed twice in the same direction requires exactly
+/// one incident face to flip. Reject open, ambiguous or contradictory graphs
+/// before editing any face. Preserve the majority orientation of each shell
+/// independently, including inward-facing cavity walls.
+fn orient_closed_components(mesh: &mut PolyMesh) {
+    let mut edges = std::collections::HashMap::new();
+    let mut neighbors = vec![SmallVec::<[(usize, bool); 3]>::new(); mesh.faces.len()];
+    for (fi, face) in mesh.faces.iter().enumerate() {
+        let vs = &face.verts;
+        for (i, &a) in vs.iter().enumerate() {
+            let b = vs[(i + 1) % vs.len()];
+            use std::collections::hash_map::Entry;
+            match edges.entry(crate::mesh::edge_key(a, b)) {
+                Entry::Vacant(slot) => {
+                    slot.insert(Some((fi, a)));
+                }
+                Entry::Occupied(mut slot) => {
+                    let Some((other, start)) = slot.get_mut().take() else {
+                        return;
+                    };
+                    if fi == other {
+                        return;
+                    }
+                    neighbors[fi].push((other, start == a));
+                    neighbors[other].push((fi, start == a));
+                }
+            }
+        }
+    }
+    if edges.values().any(Option::is_some) {
+        return;
+    }
+    let mut flip = vec![None; mesh.faces.len()];
+    let mut group = Vec::new();
+    for root in 0..flip.len() {
+        if flip[root].is_some() {
+            continue;
+        }
+        group.clear();
+        group.push(root);
+        flip[root] = Some(false);
+        let mut i = 0;
+        while i < group.len() {
+            let fi = group[i];
+            i += 1;
+            for &(other, same) in &neighbors[fi] {
+                let required = (flip[fi] == Some(true)) ^ same;
+                match flip[other] {
+                    Some(value) if value != required => return,
+                    None => {
+                        flip[other] = Some(required);
+                        group.push(other);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if group.iter().filter(|&&fi| flip[fi] == Some(true)).count() * 2 > group.len() {
+            for &fi in &group {
+                flip[fi] = Some(flip[fi] == Some(false));
+            }
+        }
+    }
+    for (face, reverse) in mesh.faces.iter_mut().zip(flip) {
+        if reverse == Some(true) {
+            face.reverse_winding();
+        }
+    }
 }
 
 /// True when any bad or unoriented non-seam edge of `mesh` lies near a frozen seam vertex (`<= 5e-4`),
@@ -7599,6 +7719,26 @@ fn self_intersection_pass(mesh: &PolyMesh, frame: Option<[Vec3; 3]>, budget: u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_winding_preserves_corners_and_leaves_open_surfaces_alone() {
+        let mut mesh = crate::primitives::make_box(1.0, 2.0, 3.0, 1);
+        mesh.faces[0].uvs = vec![[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
+        mesh.faces[0].colors = (0..4).map(|i| [i as f32 / 4.; 4]).collect();
+        let original = mesh.faces[0].clone();
+        mesh.faces[0].reverse_winding();
+        let mut open = mesh.clone();
+        open.faces.pop();
+        let reversed = open.faces[0].verts.clone();
+        orient_closed_components(&mut open);
+        assert_eq!(open.faces[0].verts, reversed);
+        orient_closed_components(&mut mesh);
+        assert_eq!(mesh.faces[0].verts, original.verts);
+        assert_eq!(mesh.faces[0].uvs, original.uvs);
+        assert_eq!(mesh.faces[0].colors, original.colors);
+        assert_eq!(mesh.faces[0].surface, original.surface);
+        assert!(crate::invariants::MeshInvariants::compute(&mesh).is_valid_solid());
+    }
 
     #[test]
     fn nudge_scope_isolation_failure_and_nonfinite_measurement() {

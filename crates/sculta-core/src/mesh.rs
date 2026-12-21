@@ -516,6 +516,19 @@ impl Clone for Face {
 }
 
 impl Face {
+    pub(crate) fn reverse_winding(&mut self) {
+        self.verts.reverse();
+        if self.uvs.len() == self.verts.len() {
+            self.uvs.reverse();
+        }
+        if self.colors.len() == self.verts.len() {
+            self.colors.reverse();
+        }
+        if let Some(sr) = self.surface {
+            self.surface = Some(sr.flipped());
+        }
+    }
+
     pub fn new(verts: impl Into<SmallVec<[usize; 4]>>, lineage: LineageId, op_id: u32) -> Self {
         Self {
             verts: verts.into(),
@@ -1648,16 +1661,7 @@ impl PolyMesh {
 
     pub fn flip_winding(&mut self) {
         for f in &mut self.faces {
-            f.verts.reverse();
-            if f.uvs.len() == f.verts.len() {
-                f.uvs.reverse();
-            }
-            if f.colors.len() == f.verts.len() {
-                f.colors.reverse();
-            }
-            if let Some(sr) = f.surface {
-                f.surface = Some(sr.flipped());
-            }
+            f.reverse_winding();
         }
     }
 

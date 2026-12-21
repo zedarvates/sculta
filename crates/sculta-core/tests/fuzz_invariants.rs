@@ -214,6 +214,13 @@ fn test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans() {
                 assert_eq!(inv.nan_verts, 0, "NaN vertex at ep={ep} step={step}");
                 if executed_mutating && inv.faces > 0 {
                     mutating_solid_checks += 1;
+                    // Recompute from raw geometry without carrying cached manifold certificates.
+                    let part = s.get_part("p0").unwrap();
+                    let mut raw = sculta_core::mesh::PolyMesh::new();
+                    raw.verts.clone_from(&part.verts);
+                    raw.faces.clone_from(&part.faces);
+                    let checked = MeshInvariants::compute(&raw);
+                    assert!(checked.watertight, "ep={ep} step={step} op={op_pick}: {checked:?}");
                     let ok_wt = inv.watertight && inv.consistent_winding && inv.non_manifold_edges == 0;
                     if ok_wt {
                         valid_mutating_solids += 1;
@@ -236,8 +243,12 @@ fn test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans() {
         ms / (total_ops as f64)
     );
     assert!(total_ops >= 10_000);
-    assert!(boolean_checks >= 300, "expected >=300 real curved-tool boolean checks, got {boolean_checks}");
-    assert!(wt_pct > 80.0, "expected >80% honest watertight under unconstrained curved-tool fuzzing, got {wt_pct:.1}%");
+    // Do not gain coverage by rejecting previously accepted operations.
+    assert!(total_ok_ops >= 9743, "accepted only {total_ok_ops} operations");
+    assert!(mutating_solid_checks >= 5301, "checked only {mutating_solid_checks} mutations");
+    assert!(boolean_checks >= 655, "checked only {boolean_checks} booleans");
+    assert_eq!(valid_mutating_solids, mutating_solid_checks);
+    assert_eq!(valid_booleans, boolean_checks);
 }
 
 #[test]

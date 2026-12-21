@@ -118,9 +118,36 @@ pub fn extrude_faces(
         .filter(|&(u, v)| !sel_dir_edges.contains(&(v, u)))
         .collect();
     wall_edges.sort_unstable();
+    // Two selected patches may touch at a vertex without sharing an edge.
+    // Give each incident cap fan its own copy there, or several walls would
+    // share one vertical edge. Follow face adjacency, even on folded patches.
+    let mut ends = HashMap::new();
+    if wall_edges.windows(2).any(|w| w[0].0 == w[1].0) {
+        let mut corners = HashMap::new();
+        for &fi in &sorted_selected {
+            let vs = &mesh.faces[fi].verts;
+            for (i, &v) in vs.iter().enumerate() {
+                corners.insert((v, vs[(i + 1) % vs.len()]), (fi, i, vs[(i + vs.len() - 1) % vs.len()]));
+            }
+        }
+        for pair in wall_edges.windows(2) {
+            let (v, next) = pair[1];
+            if pair[0].0 != v {
+                continue;
+            }
+            let copy = out.add_vert(mesh.verts[v] + offset);
+            ends.insert((v, next), copy);
+            let mut neighbor = next;
+            while let Some((fi, i, prev)) = corners.remove(&(v, neighbor)) {
+                out.faces[fi].verts[i] = copy;
+                neighbor = prev;
+            }
+            ends.insert((v, neighbor), copy);
+        }
+    }
     for (u, v) in wall_edges {
-        let nu = dup_map[&u];
-        let nv = dup_map[&v];
+        let nu = ends.get(&(u, v)).copied().unwrap_or(dup_map[&u]);
+        let nv = ends.get(&(v, u)).copied().unwrap_or(dup_map[&v]);
         out.add_face(smallvec![u, v, nv, nu], op_id, Some("wall"));
     }
 
