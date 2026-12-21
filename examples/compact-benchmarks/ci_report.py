@@ -71,6 +71,8 @@ def main():
     reference = json.loads(Path(__file__).with_name("portable.json").read_bytes())
     table, complete = render(Path("reports"), reference["tasks"], url,
                              env["GITHUB_SHA"], env["MATRIX_RESULT"])
+    if env.get("MACOS_INTEL") == "true":
+        table += "\n\nThe macOS replay used the Intel runner (`macos-15-intel`)."
     with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
         summary.write("## Astror and adaptive bridge\n\n" + table + "\n")
     readme = Path("README.md")

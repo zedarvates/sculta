@@ -21,7 +21,7 @@ python examples/compact-benchmarks/replay.py --out sculta-replay
 
 The [fixed-seed test](crates/sculta-core/tests/fuzz_invariants.rs) runs 1,000 episodes with 11,000 operations, including initialization. Both runs returned 9,743 successful results, with zero panics and zero NaNs. The table counts only successful mutations with nonempty output. Boolean operations form a subset of mutations.
 
-| Watertight results | [Before](https://github.com/zedarvates/sculta/actions/runs/50746987081) | After |
+| Watertight results | [Before](https://github.com/zedarvates/sculta/actions/runs/50746987081) | [After](https://github.com/zedarvates/sculta/actions/runs/50750388695) |
 | --- | ---: | ---: |
 | Mutations | 5,196 / 5,301 (98.0%) | **5,301 / 5,301 (100%)** |
 | Curved-tool booleans | 646 / 655 (98.6%) | **655 / 655 (100%)** |

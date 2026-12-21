@@ -2,6 +2,11 @@ name: Sculta native benchmarks
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_intel:
+        description: Use macOS 15 Intel when hosted ARM64 capacity is unavailable
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -23,7 +28,7 @@ concurrency:
 jobs:
   replay:
     name: Replay on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}-latest
+    runs-on: ${{ matrix.os == 'macos' && inputs.macos_intel && 'macos-15-intel' || format('{0}-latest', matrix.os) }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -71,6 +76,7 @@ jobs:
         id: render
         env:
           MATRIX_RESULT: ${{ needs.replay.result }}
+          MACOS_INTEL: ${{ inputs.macos_intel }}
         run: |
           python3 examples/compact-benchmarks/test_ci_report.py
           python3 examples/compact-benchmarks/ci_report.py
