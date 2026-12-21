@@ -37,13 +37,15 @@ cargo test --locked --release -p sculta-core --test fuzz_invariants test_10000_f
 [![Sculta native benchmarks](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml/badge.svg?branch=main)](https://github.com/zedarvates/sculta/actions/workflows/compact-benchmarks.yml)
 
 <!-- sculta-replay:start -->
-[Actions run](https://github.com/zedarvates/sculta/actions/runs/50747004584) · Tested commit `28a7bf8` · Six pairs per platform
+[Actions run](https://github.com/zedarvates/sculta/actions/runs/50750388668) · Tested commit `a011877` · Six pairs per platform
 
 | Runner | Replay | Astror (ms) | Bridge update (ms) | Bridge rebuild (ms) | Exact GLBs |
 |---|---|---:|---:|---:|---:|
-| Windows | Passed | 88.66 | 134.63 | 133.79 | 5/5 |
-| Linux | Passed | 48.51 | 84.12 | 82.98 | 5/5 |
-| macOS | Passed | 49.26 | 75.83 | 75.82 | 5/5 |
+| Windows | Passed | 88.41 | 130.74 | 138.10 | 5/5 |
+| Linux | Passed | 45.94 | 83.53 | 82.18 | 5/5 |
+| macOS | No valid report | — | — | — | — |
+
+**Reproducibility check failed.** Inspect the reports and GLBs in the linked run.
 <!-- sculta-replay:end -->
 
 Each runner must reproduce **all five GLBs byte for byte** against [one pinned reference](examples/compact-benchmarks/portable.json). The four bridge hashes match the original Windows run. Astror has a new portable hash after stabilizing geometry math. [Previous results](https://github.com/zedarvates/sculta/actions/runs/50684566307) · [Method and artifacts](examples/compact-benchmarks/README.md#github-actions)
