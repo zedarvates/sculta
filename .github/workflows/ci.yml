@@ -22,11 +22,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run Clippy lints
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - name: Run Rust workspace test suite
-        run: >
-          cargo test --locked --release
-          -p sculta-core -p sculta-lang -p sculta-cli -p sculta-mcp -p sculta-server -p sculta-print -p sculta-cad
-          -- --skip test_10000_fuzzed_modeling_operations_zero_crashes_zero_nans
+      - name: Run all Rust workspace tests including modeling fuzz
+        run: cargo test --locked --release --workspace -- --show-output
 
   wasm-npm-smoke:
     name: WASM & npm smoke
